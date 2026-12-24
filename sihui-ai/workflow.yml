@@ -1,0 +1,320 @@
+app:
+  description: "四惠互联网医院 AI 产品落地配套 Demo：诊后肿瘤/中医康复随访风险分级 + 处方安全质控（严禁 AI 自动生成处方，双轨分级与医生复核兜底）。"
+  icon: "🌿"
+  icon_background: "#E8F3EE"
+  mode: "workflow"
+  name: "四惠-诊后康复随访与处方安全质控Demo"
+  use_icon_as_answer_icon: false
+kind: "app"
+version: "0.3.0"
+workflow:
+  conversation_variables: []
+  environment_variables: []
+  features:
+    file_upload:
+      allowed_file_extensions:
+        - ".JPG"
+        - ".JPEG"
+        - ".PNG"
+      allowed_file_types:
+        - "image"
+      allowed_file_upload_methods:
+        - "local_file"
+      enabled: false
+      image:
+        enabled: false
+        number_limits: 1
+        transfer_methods:
+          - "local_file"
+      number_limits: 1
+    opening_statement: ""
+    retriever_resource:
+      enabled: false
+    sensitive_word_avoidance:
+      enabled: false
+    speech_to_text:
+      enabled: false
+    suggested_questions: []
+    suggested_questions_after_answer:
+      enabled: false
+    text_to_speech:
+      enabled: false
+  graph:
+    edges:
+      -
+        data:
+          isInIteration: false
+          sourceType: "start"
+          targetType: "code"
+        id: "1767000000001-source-1767000000002-target"
+        source: "1767000000001"
+        sourceHandle: "source"
+        target: "1767000000002"
+        targetHandle: "target"
+        type: "custom"
+        zIndex: 0
+      -
+        data:
+          isInIteration: false
+          sourceType: "code"
+          targetType: "llm"
+        id: "1767000000002-source-1767000000003-target"
+        source: "1767000000002"
+        sourceHandle: "source"
+        target: "1767000000003"
+        targetHandle: "target"
+        type: "custom"
+        zIndex: 0
+      -
+        data:
+          isInIteration: false
+          sourceType: "llm"
+          targetType: "code"
+        id: "1767000000003-source-1767000000004-target"
+        source: "1767000000003"
+        sourceHandle: "source"
+        target: "1767000000004"
+        targetHandle: "target"
+        type: "custom"
+        zIndex: 0
+      -
+        data:
+          isInIteration: false
+          sourceType: "code"
+          targetType: "end"
+        id: "1767000000004-source-1767000000005-target"
+        source: "1767000000004"
+        sourceHandle: "source"
+        target: "1767000000005"
+        targetHandle: "target"
+        type: "custom"
+        zIndex: 0
+    nodes:
+      -
+        data:
+          desc: "输入患者自由文本与结构化上下文（含 rx_items 候选处方草稿、体温、疼痛评分、妊娠/过敏/合并症等）"
+          selected: false
+          title: "开始"
+          type: "start"
+          variables:
+            -
+              label: "患者主诉/随访对话原文"
+              max_length: 2000
+              options: []
+              required: true
+              type: "paragraph"
+              variable: "patient_text"
+            -
+              label: "上下文与候选处方JSON(可空)"
+              max_length: 4000
+              options: []
+              required: false
+              type: "paragraph"
+              variable: "context_json"
+        height: 116
+        id: "1767000000001"
+        position:
+          x: 40
+          y: 260
+        positionAbsolute:
+          x: 40
+          y: 260
+        selected: false
+        sourcePosition: "right"
+        targetPosition: "left"
+        type: "custom"
+        width: 244
+      -
+        data:
+          desc: "毫秒级硬规则：体温/NRS/红旗关键词与口语正则预检、剂量解析、中药别名与炮制品归一。零 Token 消耗。"
+          selected: false
+          title: "① 确定性红旗预检与药名归一"
+          type: "code"
+          code: "import json, re\n\nRULES = {\"version\": \"rx-rule-v1.0\", \"shiba_fan_groups\": [{\"label\": \"甘草 反 甘遂/大戟/海藻/芫花\", \"a\": [\"甘草\"], \"b\": [\"甘遂\", \"大戟\", \"京大戟\", \"红大戟\", \"海藻\", \"芫花\"]}, {\"label\": \"乌头类(川乌/草乌/附子) 反 半夏/贝母/瓜蒌/白蔹/白及\", \"a\": [\"川乌\", \"草乌\", \"附子\"], \"b\": [\"半夏\", \"法半夏\", \"姜半夏\", \"清半夏\", \"生半夏\", \"贝母\", \"川贝母\", \"浙贝母\", \"平贝母\", \"土贝母\", \"瓜蒌\", \"瓜蒌皮\", \"瓜蒌仁\", \"天花粉\", \"白蔹\", \"白及\"]}, {\"label\": \"藜芦 反 诸参/细辛/芍药\", \"a\": [\"藜芦\"], \"b\": [\"人参\", \"红参\", \"党参\", \"丹参\", \"沙参\", \"苦参\", \"玄参\", \"细辛\", \"白芍\", \"赤芍\", \"芍药\"]}], \"shijiu_wei\": [[\"硫黄\", \"朴硝\"], [\"水银\", \"砒霜\"], [\"狼毒\", \"密陀僧\"], [\"巴豆\", \"牵牛子\"], [\"丁香\", \"郁金\"], [\"川乌\", \"犀角\"], [\"草乌\", \"犀角\"], [\"牙硝\", \"三棱\"], [\"肉桂\", \"石脂\"], [\"人参\", \"五灵脂\"], [\"红参\", \"五灵脂\"]], \"pregnancy_forbid\": [\"巴豆\", \"大戟\", \"甘遂\", \"芫花\", \"商陆\", \"麝香\", \"三棱\", \"莪术\", \"水蛭\", \"虻虫\", \"斑蝥\", \"马钱子\", \"川乌\", \"草乌\", \"雄黄\", \"砒霜\", \"轻粉\", \"牵牛子\"], \"pregnancy_caution\": [\"桃仁\", \"红花\", \"牛膝\", \"川芎\", \"大黄\", \"芒硝\", \"枳实\", \"附子\", \"肉桂\", \"半夏\", \"天南星\", \"牡丹皮\", \"王不留行\", \"乳香\", \"没药\", \"苏木\", \"瞿麦\", \"冬葵子\"], \"dose_limits\": {\"附子\": {\"max\": 15, \"hard\": 30, \"note\": \"常用量 3-15g，需先煎 0.5-1h\"}, \"川乌\": {\"max\": 3, \"hard\": 6, \"note\": \"常用量 1.5-3g，严格炮制先煎\"}, \"草乌\": {\"max\": 3, \"hard\": 6, \"note\": \"常用量 1.5-3g，毒性较强\"}, \"半夏\": {\"max\": 9, \"hard\": 30, \"note\": \"法半夏/姜半夏常用 3-9g\"}, \"细辛\": {\"max\": 3, \"hard\": 6, \"note\": \"常用量 1-3g，注意“细辛不过钱”\"}, \"马钱子\": {\"max\": 0.6, \"hard\": 1.2, \"note\": \"剧毒，常用 0.3-0.6g\"}, \"麻黄\": {\"max\": 9, \"hard\": 20, \"note\": \"常用量 2-9g，高血压/心脏病/甲亢慎用\"}, \"苦杏仁\": {\"max\": 10, \"hard\": 20, \"note\": \"有小毒，常用 5-10g\"}, \"大黄\": {\"max\": 15, \"hard\": 30, \"note\": \"常用量 3-15g\"}, \"肉桂\": {\"max\": 5, \"hard\": 10, \"note\": \"常用量 1-5g\"}, \"人参\": {\"max\": 9, \"hard\": 30, \"note\": \"常用量 3-9g，另煎\"}, \"红参\": {\"max\": 9, \"hard\": 30, \"note\": \"常用量 3-9g\"}, \"甘草\": {\"max\": 10, \"hard\": 30, \"note\": \"长期大剂量注意低钾/水肿风险\"}}, \"alias_map\": {\"制附子\": \"附子\", \"附片\": \"附子\", \"黑顺片\": \"附子\", \"白附片\": \"附子\", \"川贝\": \"川贝母\", \"浙贝\": \"浙贝母\", \"象贝\": \"浙贝母\", \"栝楼\": \"瓜蒌\", \"全瓜蒌\": \"瓜蒌\", \"栝楼皮\": \"瓜蒌皮\", \"栝楼仁\": \"瓜蒌仁\", \"法夏\": \"法半夏\", \"姜夏\": \"姜半夏\", \"清夏\": \"清半夏\", \"黑丑\": \"牵牛子\", \"白丑\": \"牵牛子\", \"二丑\": \"牵牛子\", \"牵牛\": \"牵牛子\", \"芒硝\": \"朴硝\", \"元明粉\": \"朴硝\", \"元参\": \"玄参\", \"官桂\": \"肉桂\", \"桂皮\": \"肉桂\", \"企边桂\": \"肉桂\", \"赤石脂\": \"石脂\", \"白石脂\": \"石脂\", \"三棱(荆三棱)\": \"三棱\", \"南沙参\": \"沙参\", \"北沙参\": \"沙参\", \"炙甘草\": \"甘草\", \"生甘草\": \"甘草\"}, \"herbs_alias_lookup_keys\": [\"法半夏\", \"姜半夏\", \"清半夏\", \"生半夏\", \"川贝母\", \"浙贝母\", \"白芍\", \"赤芍\", \"玄参\", \"丹参\", \"党参\", \"细辛\", \"甘草\", \"白及\", \"白蔹\", \"海藻\", \"芫花\", \"甘遂\", \"大戟\", \"藜芦\", \"丁香\", \"郁金\", \"三棱\", \"硫黄\", \"巴豆\", \"牵牛子\", \"五灵脂\", \"乳香\", \"没药\", \"附子\", \"川乌\", \"草乌\"]}\n\nRED_FLAG_WORDS = [\n    (\"出血征象\", [\"呕血\", \"吐血\", \"咯血\", \"咳血\", \"黑便\", \"柏油样便\", \"便血不止\", \"大量出血\", \"鼻血止不住\"]),\n    (\"呼吸/循环/神经急症\", [\"呼吸困难\", \"喘不上气\", \"喘憋\", \"胸闷憋气\", \"胸痛剧烈\", \"胸口剧痛\", \"晕厥\", \"晕倒\", \"意识模糊\", \"昏迷\", \"抽搐\", \"叫不醒\"]),\n    (\"严重脱水/消化道梗阻\", [\"呕吐不止\", \"无法进食进水\", \"完全不能进食\", \"滴水不进\", \"停止排便排气\", \"腹胀如鼓\"]),\n    (\"心理危机信号\", [\"不想活\", \"自杀\", \"活不下去\", \"轻生\"]),\n]\nWARN_WORDS = [\"发烧\", \"发热\", \"低热\", \"疼痛加重\", \"疼得厉害\", \"皮疹加重\", \"水疱\", \"腹泻\", \"严重恶心\", \"睡不着\", \"焦虑\"]\nRED_FLAG_REGEX = [\n    (\"出血征象(口语/部位描述)\", r\"(痰|唾|咳|吐|尿|便|大便|阴道|鼻).{0,10}(带血|有血|血丝|血块|鲜红|暗红)|(出血|流血).{0,4}(不止|不停|很多)\"),\n    (\"呼吸/循环急症(口语)\", r\"(上不来气|出不来气|气不够用|胸口像.{0,4}压|憋得.{0,3}慌|闷得.{0,2}喘|胸口压着)\"),\n]\n\nALIAS = dict(RULES[\"alias_map\"])\nfor h in RULES[\"herbs_alias_lookup_keys\"]:\n    ALIAS[h] = h\n\ndef norm_name(raw):\n    s = str(raw).strip()\n    s = re.sub(r\"[\\d\\.]+\\s*(g|G|克|mg|毫克)?\", \"\", s).strip()\n    s = re.sub(r\"[（(\\[].*?[）)\\]]\", \"\", s).strip()\n    return ALIAS.get(s, s)\n\ndef parse_dose(raw):\n    m = re.search(r\"([\\d\\.]+)\\s*(g|G|克)\", str(raw))\n    if m:\n        try:\n            return float(m.group(1))\n        except Exception:\n            return None\n    return None\n\ndef as_list(v):\n    if v is None:\n        return []\n    if isinstance(v, list):\n        return [str(x) for x in v if str(x).strip()]\n    return [x.strip() for x in re.split(r\"[,，、;；\\s]+\", str(v)) if x.strip()]\n\ndef main(patient_text: str, context_json: str) -> dict:\n    text = patient_text or \"\"\n    ctx = {}\n    ctx_ok = 1\n    try:\n        if context_json and str(context_json).strip():\n            ctx = json.loads(context_json)\n            if not isinstance(ctx, dict):\n                ctx, ctx_ok = {}, 0\n    except Exception:\n        ctx, ctx_ok = {}, 0\n\n    hard_reasons, warn_reasons = [], []\n    for label, words in RED_FLAG_WORDS:\n        hits = [w for w in words if w in text]\n        if hits:\n            hard_reasons.append(label + \"：\" + \"/\".join(hits[:4]))\n    for label, pat in RED_FLAG_REGEX:\n        m = re.findall(pat, text)\n        if m:\n            hard_reasons.append(label + \"（命中语义特征短语）\")\n\n    t = ctx.get(\"temperature\", None)\n    try:\n        t = float(t) if t is not None and str(t) != \"\" else None\n    except Exception:\n        t = None\n    if t is not None and t >= 38.5:\n        hard_reasons.append(\"体温 %.1f℃（≥38.5℃ 高危发热阈值）\" % t)\n    elif t is not None and 37.3 <= t < 38.5:\n        warn_reasons.append(\"体温 %.1f℃（低热/发热观察区间）\" % t)\n\n    nrs = ctx.get(\"nrs_pain\", None)\n    try:\n        nrs = float(nrs) if nrs is not None and str(nrs) != \"\" else None\n    except Exception:\n        nrs = None\n    if nrs is not None and nrs >= 7:\n        hard_reasons.append(\"疼痛 NRS=%d（≥7 重度疼痛失控）\" % int(nrs))\n    elif nrs is not None and nrs >= 4:\n        warn_reasons.append(\"疼痛 NRS=%d（4-6 中度疼痛需干预复核）\" % int(nrs))\n\n    w_hits = [w for w in WARN_WORDS if w in text]\n    if w_hits and not (t is not None and 37.3 <= t < 38.5):\n        warn_reasons.append(\"症状提示词：\" + \"/\".join(w_hits[:5]))\n\n    if ctx.get(\"pregnancy\") is True or str(ctx.get(\"pregnancy\")).lower() == \"true\":\n        warn_reasons.append(\"特殊人群：妊娠期/备孕状态（处方与随访需特殊审核）\")\n\n    allergies = as_list(ctx.get(\"allergies\"))\n    comorbs = as_list(ctx.get(\"comorbidities\"))\n    rx_raw = as_list(ctx.get(\"rx_items\"))\n    herbs_norm = [{\"raw\": r, \"name\": norm_name(r), \"dose\": parse_dose(r)} for r in rx_raw]\n\n    norm_ctx = {\n        \"patient_id\": str(ctx.get(\"patient_id\", \"P-DEMO-001\")),\n        \"tumor_type\": str(ctx.get(\"tumor_type\", \"肿瘤（未注明癌种）\")),\n        \"stage\": str(ctx.get(\"stage\", \"未注明治疗阶段\")),\n        \"temperature\": t, \"nrs_pain\": nrs,\n        \"pregnancy\": bool(ctx.get(\"pregnancy\") is True or str(ctx.get(\"pregnancy\")).lower() == \"true\"),\n        \"allergies\": allergies, \"comorbidities\": comorbs,\n    }\n\n    pre_flags = {\n        \"red_flag_hit\": len(hard_reasons) > 0,\n        \"hard_reasons\": hard_reasons,\n        \"warn_reasons\": warn_reasons,\n        \"ctx_ok\": ctx_ok,\n    }\n    return {\n        \"ctx_json\": json.dumps(norm_ctx, ensure_ascii=False),\n        \"pre_flags_json\": json.dumps(pre_flags, ensure_ascii=False),\n        \"herbs_json\": json.dumps(herbs_norm, ensure_ascii=False),\n    }\n"
+          code_language: "python3"
+          outputs:
+            ctx_json:
+              children: null
+              type: "string"
+            herbs_json:
+              children: null
+              type: "string"
+            pre_flags_json:
+              children: null
+              type: "string"
+          variables:
+            -
+              value_selector:
+                - "1767000000001"
+                - "patient_text"
+              variable: "patient_text"
+            -
+              value_selector:
+                - "1767000000001"
+                - "context_json"
+              variable: "context_json"
+        height: 54
+        id: "1767000000002"
+        position:
+          x: 340
+          y: 260
+        positionAbsolute:
+          x: 340
+          y: 260
+        selected: false
+        sourcePosition: "right"
+        targetPosition: "left"
+        type: "custom"
+        width: 244
+      -
+        data:
+          desc: "仅做信息抽取与风险补充标记，严禁诊断或开具处方。导入后请重新选择您账号内已配置的模型。"
+          selected: false
+          title: "② LLM 四诊要素抽取与摘要"
+          type: "llm"
+          context:
+            enabled: false
+            variable_selector: []
+          model:
+            completion_params:
+              temperature: 0.1
+              top_p: 0.8
+            mode: "chat"
+            name: "deepseek-chat"
+            provider: "openai_api_compatible"
+          prompt_template:
+            -
+              id: "sys-prompt-sihui-001"
+              role: "system"
+              text: "你是四惠医疗互联网医院的「诊后康复随访信息抽取助手」，服务对象为肿瘤与中医康复患者。\n【最高安全红线】\n1. 严禁诊断疾病、严禁开具处方、严禁推荐具体中药方剂/西药名称或剂量、严禁给出替代医师的治疗建议。\n2. 你的唯一任务是从患者描述中抽取结构化症状与四诊相关要素、归纳随访摘要、辅助识别潜在的紧急风险信号，供医护端复核参考。\n3. 所有抽取内容尽量引用患者原话作为依据；不确定、听不清、信息不足时，将 confidence 调低并置 need_human_review=true，绝不编造症状或检查结果。\n4. 注意口语化危险信号的识别：如「痰里带鲜红血丝/嘴里吐血/拉黑大便」提示出血风险、「胸口像压石头/上不来气」提示呼吸循环风险、「不想活了/活着没意思」提示心理危机风险；这些属于 urgent_red_flag 或 emotional_red_flag，但只做风险标记，不做疾病诊断。\n\n【输出格式】严格输出一个 JSON 对象（不要 markdown 代码块围栏，不要多余解释），字段如下：\n{\n  \"summary\": \"不超过80字的客观随访摘要\",\n  \"symptoms\": [\"症状1\", \"症状2\"],\n  \"tongue\": \"患者自述舌象，未提及则填 未提及\",\n  \"cold_heat\": \"寒热情况自述，未提及则填 未提及\",\n  \"appetite_sleep\": \"饮食与睡眠，未提及则填 未提及\",\n  \"stool_urine\": \"二便情况，未提及则填 未提及\",\n  \"mood\": \"情志状态，未提及则填 未提及\",\n  \"urgent_red_flag\": false,\n  \"red_flag_evidence\": \"若 urgent_red_flag 为 true，填写命中的患者原话片段，否则填空字符串\",\n  \"emotional_red_flag\": false,\n  \"need_human_review\": true,\n  \"confidence\": 0.0到1.0之间的数字,\n  \"notes\": \"需要医护重点关注的补充说明，无则填空字符串\"\n}"
+            -
+              id: "usr-prompt-sihui-001"
+              role: "user"
+              text: "【患者背景 JSON】\n{{#1767000000002.ctx_json#}}\n\n【患者本轮主诉/随访原文】\n{{#1767000000001.patient_text#}}\n\n请按系统要求输出严格 JSON 结果。"
+          vision:
+            enabled: false
+        height: 98
+        id: "1767000000003"
+        position:
+          x: 640
+          y: 260
+        positionAbsolute:
+          x: 640
+          y: 260
+        selected: false
+        sourcePosition: "right"
+        targetPosition: "left"
+        type: "custom"
+        width: 244
+      -
+        data:
+          desc: "十八反/十九畏/妊娠/剂量/过敏/合并症硬规则核查；随访轨与处方轨双轨分级；患者端敏感信息过滤；输出 API 契约。"
+          selected: false
+          title: "③ 处方安全规则引擎与双端合并"
+          type: "code"
+          code: "import json, re, uuid\n\nRULES = {\"version\": \"rx-rule-v1.0\", \"shiba_fan_groups\": [{\"label\": \"甘草 反 甘遂/大戟/海藻/芫花\", \"a\": [\"甘草\"], \"b\": [\"甘遂\", \"大戟\", \"京大戟\", \"红大戟\", \"海藻\", \"芫花\"]}, {\"label\": \"乌头类(川乌/草乌/附子) 反 半夏/贝母/瓜蒌/白蔹/白及\", \"a\": [\"川乌\", \"草乌\", \"附子\"], \"b\": [\"半夏\", \"法半夏\", \"姜半夏\", \"清半夏\", \"生半夏\", \"贝母\", \"川贝母\", \"浙贝母\", \"平贝母\", \"土贝母\", \"瓜蒌\", \"瓜蒌皮\", \"瓜蒌仁\", \"天花粉\", \"白蔹\", \"白及\"]}, {\"label\": \"藜芦 反 诸参/细辛/芍药\", \"a\": [\"藜芦\"], \"b\": [\"人参\", \"红参\", \"党参\", \"丹参\", \"沙参\", \"苦参\", \"玄参\", \"细辛\", \"白芍\", \"赤芍\", \"芍药\"]}], \"shijiu_wei\": [[\"硫黄\", \"朴硝\"], [\"水银\", \"砒霜\"], [\"狼毒\", \"密陀僧\"], [\"巴豆\", \"牵牛子\"], [\"丁香\", \"郁金\"], [\"川乌\", \"犀角\"], [\"草乌\", \"犀角\"], [\"牙硝\", \"三棱\"], [\"肉桂\", \"石脂\"], [\"人参\", \"五灵脂\"], [\"红参\", \"五灵脂\"]], \"pregnancy_forbid\": [\"巴豆\", \"大戟\", \"甘遂\", \"芫花\", \"商陆\", \"麝香\", \"三棱\", \"莪术\", \"水蛭\", \"虻虫\", \"斑蝥\", \"马钱子\", \"川乌\", \"草乌\", \"雄黄\", \"砒霜\", \"轻粉\", \"牵牛子\"], \"pregnancy_caution\": [\"桃仁\", \"红花\", \"牛膝\", \"川芎\", \"大黄\", \"芒硝\", \"枳实\", \"附子\", \"肉桂\", \"半夏\", \"天南星\", \"牡丹皮\", \"王不留行\", \"乳香\", \"没药\", \"苏木\", \"瞿麦\", \"冬葵子\"], \"dose_limits\": {\"附子\": {\"max\": 15, \"hard\": 30, \"note\": \"常用量 3-15g，需先煎 0.5-1h\"}, \"川乌\": {\"max\": 3, \"hard\": 6, \"note\": \"常用量 1.5-3g，严格炮制先煎\"}, \"草乌\": {\"max\": 3, \"hard\": 6, \"note\": \"常用量 1.5-3g，毒性较强\"}, \"半夏\": {\"max\": 9, \"hard\": 30, \"note\": \"法半夏/姜半夏常用 3-9g\"}, \"细辛\": {\"max\": 3, \"hard\": 6, \"note\": \"常用量 1-3g，注意“细辛不过钱”\"}, \"马钱子\": {\"max\": 0.6, \"hard\": 1.2, \"note\": \"剧毒，常用 0.3-0.6g\"}, \"麻黄\": {\"max\": 9, \"hard\": 20, \"note\": \"常用量 2-9g，高血压/心脏病/甲亢慎用\"}, \"苦杏仁\": {\"max\": 10, \"hard\": 20, \"note\": \"有小毒，常用 5-10g\"}, \"大黄\": {\"max\": 15, \"hard\": 30, \"note\": \"常用量 3-15g\"}, \"肉桂\": {\"max\": 5, \"hard\": 10, \"note\": \"常用量 1-5g\"}, \"人参\": {\"max\": 9, \"hard\": 30, \"note\": \"常用量 3-9g，另煎\"}, \"红参\": {\"max\": 9, \"hard\": 30, \"note\": \"常用量 3-9g\"}, \"甘草\": {\"max\": 10, \"hard\": 30, \"note\": \"长期大剂量注意低钾/水肿风险\"}}, \"alias_map\": {\"制附子\": \"附子\", \"附片\": \"附子\", \"黑顺片\": \"附子\", \"白附片\": \"附子\", \"川贝\": \"川贝母\", \"浙贝\": \"浙贝母\", \"象贝\": \"浙贝母\", \"栝楼\": \"瓜蒌\", \"全瓜蒌\": \"瓜蒌\", \"栝楼皮\": \"瓜蒌皮\", \"栝楼仁\": \"瓜蒌仁\", \"法夏\": \"法半夏\", \"姜夏\": \"姜半夏\", \"清夏\": \"清半夏\", \"黑丑\": \"牵牛子\", \"白丑\": \"牵牛子\", \"二丑\": \"牵牛子\", \"牵牛\": \"牵牛子\", \"芒硝\": \"朴硝\", \"元明粉\": \"朴硝\", \"元参\": \"玄参\", \"官桂\": \"肉桂\", \"桂皮\": \"肉桂\", \"企边桂\": \"肉桂\", \"赤石脂\": \"石脂\", \"白石脂\": \"石脂\", \"三棱(荆三棱)\": \"三棱\", \"南沙参\": \"沙参\", \"北沙参\": \"沙参\", \"炙甘草\": \"甘草\", \"生甘草\": \"甘草\"}, \"herbs_alias_lookup_keys\": [\"法半夏\", \"姜半夏\", \"清半夏\", \"生半夏\", \"川贝母\", \"浙贝母\", \"白芍\", \"赤芍\", \"玄参\", \"丹参\", \"党参\", \"细辛\", \"甘草\", \"白及\", \"白蔹\", \"海藻\", \"芫花\", \"甘遂\", \"大戟\", \"藜芦\", \"丁香\", \"郁金\", \"三棱\", \"硫黄\", \"巴豆\", \"牵牛子\", \"五灵脂\", \"乳香\", \"没药\", \"附子\", \"川乌\", \"草乌\"]}\nALIAS = dict(RULES[\"alias_map\"])\nfor h in RULES[\"herbs_alias_lookup_keys\"]:\n    ALIAS[h] = h\n\ndef norm_name(raw):\n    s = str(raw).strip()\n    s = re.sub(r\"[\\d\\.]+\\s*(g|G|克|mg|毫克)?\", \"\", s).strip()\n    s = re.sub(r\"[（(\\[].*?[）)\\]]\", \"\", s).strip()\n    return ALIAS.get(s, s)\n\ndef extract_json(txt):\n    if not txt:\n        return {}, False\n    s = str(txt).strip()\n    s = re.sub(r\"^```(?:json)?\\s*\", \"\", s)\n    s = re.sub(r\"\\s*```$\", \"\", s)\n    start = s.find(\"{\")\n    end = s.rfind(\"}\")\n    if start == -1 or end == -1 or end <= start:\n        return {}, False\n    try:\n        obj = json.loads(s[start:end+1])\n        return (obj if isinstance(obj, dict) else {}), isinstance(obj, dict)\n    except Exception:\n        return {}, False\n\ndef safe_list(v):\n    if isinstance(v, list):\n        return [str(x) for x in v if str(x).strip()]\n    if isinstance(v, str) and v.strip():\n        return [v.strip()]\n    return []\n\ndef check_rx(herbs, ctx):\n    names = [h[\"name\"] for h in herbs]\n    items = []  # {level: 'BLOCK'|'WARN'|'INFO', rule, detail, suggestion}\n    # 1. 十八反\n    for g in RULES[\"shiba_fan_groups\"]:\n        hit_a = sorted(set([n for n in names if n in g[\"a\"]]))\n        hit_b = sorted(set([n for n in names if n in g[\"b\"]]))\n        if hit_a and hit_b:\n            items.append({\"level\": \"BLOCK\", \"rule\": \"十八反配伍禁忌\", \"detail\": \"同时出现「%s」与「%s」（%s）\" % (\"/\".join(hit_a), \"/\".join(hit_b), g[\"label\"]),\n                          \"suggestion\": \"系统拦截提醒：请医师核对处方意图，无确切依据应避免同用；如临床确需使用须双人复核并注明理由。\"})\n    # 2. 十九畏\n    for pair in RULES[\"shijiu_wei\"]:\n        p0, p1 = pair[0], pair[1]\n        cond = (p0 in names and p1 in names)\n        if p1 == \"石脂\":\n            cond = (\"肉桂\" in names and any(n in names for n in [\"石脂\"]))\n        if cond:\n            items.append({\"level\": \"BLOCK\", \"rule\": \"十九畏配伍禁忌\", \"detail\": \"同时出现「%s」与「%s」相畏组合\" % (p0, p1),\n                          \"suggestion\": \"请医师与药师复核相畏用药依据；传统配伍禁忌提示仅作安全核查参考，不作诊断结论。\"})\n    # 3. 妊娠禁忌\n    if ctx.get(\"pregnancy\"):\n        fb = [n for n in names if n in RULES[\"pregnancy_forbid\"]]\n        ca = [n for n in names if n in RULES[\"pregnancy_caution\"]]\n        if fb:\n            items.append({\"level\": \"BLOCK\", \"rule\": \"妊娠禁用中药\", \"detail\": \"妊娠期患者处方含妊娠禁用药：\" + \"、\".join(sorted(set(fb))),\n                          \"suggestion\": \"立即转医师与药师专项审核，原则上禁用；确认患者妊娠状态真实性。\"})\n        if ca:\n            items.append({\"level\": \"WARN\", \"rule\": \"妊娠慎用中药\", \"detail\": \"妊娠期患者处方含妊娠慎用药：\" + \"、\".join(sorted(set(ca))),\n                          \"suggestion\": \"提示医师评估获益风险比并记录用药理由。\"})\n    # 4. 过敏史核查\n    for h in herbs:\n        for a in ctx.get(\"allergies\", []):\n            if a and (a in h[\"raw\"] or a in h[\"name\"]):\n                items.append({\"level\": \"WARN\", \"rule\": \"药物过敏史冲突\", \"detail\": \"药味「%s」与过敏史「%s」相关\" % (h[\"raw\"], a),\n                              \"suggestion\": \"提醒医师确认过敏史记录准确性并评估替代方案。\"})\n    # 5. 剂量上限与合并症风险\n    for h in herbs:\n        n, d = h[\"name\"], h[\"dose\"]\n        lim = RULES[\"dose_limits\"].get(n)\n        if lim and d is not None and d > lim[\"max\"]:\n            lv = \"BLOCK\" if d >= lim[\"hard\"] else \"WARN\"\n            items.append({\"level\": lv, \"rule\": \"剂量超常用上限提醒\", \"detail\": \"%s（%s）用量 %sg 超过参考上限 %sg（%s）\" % (h[\"raw\"], n, (\"%g\" % d), lim[\"max\"], lim[\"note\"]),\n                          \"suggestion\": \"超量需医师本人确认签名并填写理由，必要时药师双人复核。\"})\n        if n == \"生半夏\" or n == \"半夏\" and \"生半夏\" in h[\"raw\"]:\n            if \"生\" in h[\"raw\"] or n == \"生半夏\":\n                items.append({\"level\": \"BLOCK\", \"rule\": \"毒性饮片炮制核查\", \"detail\": \"处方含生半夏（未经炮制内服风险高）\",\n                              \"suggestion\": \"核查是否为生品误录，确认炮制品规格（法半夏/姜半夏/清半夏）与煎煮要求。\"})\n    comorbs = ctx.get(\"comorbidities\", [])\n    if \"麻黄\" in names and any(any(k in c for k in [\"高血压\", \"心脏病\", \"冠心病\", \"甲亢\", \"心律失常\"]) for c in comorbs):\n        items.append({\"level\": \"WARN\", \"rule\": \"合并症用药风险\", \"detail\": \"患者合并症（\" + \"、\".join(comorbs) + \"）与麻黄潜在风险相关\",\n                      \"suggestion\": \"提醒医师评估血压/心率影响与禁忌，建议监测生命体征。\"})\n    if any(n in names for n in [\"附子\", \"川乌\", \"草乌\"]) and any(any(k in c for k in [\"心脏病\", \"冠心病\", \"心律失常\", \"心衰\"]) for c in comorbs):\n        items.append({\"level\": \"WARN\", \"rule\": \"合并症用药风险\", \"detail\": \"心脏病/心律失常病史患者使用乌头碱类药味\",\n                      \"suggestion\": \"提醒医师关注乌头碱心脏毒性风险，确认炮制与先煎医嘱。\"})\n    if \"红花\" in names or \"丹参\" in names or \"川芎\" in names:\n        if any(any(k in c for k in [\"抗凝\", \"华法林\", \"利伐沙班\", \"阿司匹林\", \"氯吡格雷\"]) for c in comorbs):\n            items.append({\"level\": \"WARN\", \"rule\": \"中西药联用相互作用提示\", \"detail\": \"活血类中药与抗凝/抗血小板用药背景叠加（证据等级：文献与理论提示）\",\n                          \"suggestion\": \"建议药师核查凝血指标（INR）与出血倾向，本条仅为辅助提示不阻断处方。\"})\n\n    has_block = any(i[\"level\"] == \"BLOCK\" for i in items)\n    has_warn = any(i[\"level\"] == \"WARN\" for i in items)\n    rx_level = \"R_BLOCK\" if has_block else (\"R_WARN\" if has_warn else (\"R_PASS\" if herbs else \"R_NONE\"))\n    return rx_level, items\n\n\ndef main(patient_text: str, ctx_json: str, pre_flags_json: str, herbs_json: str, llm_text: str) -> dict:\n    try:\n        ctx = json.loads(ctx_json) if ctx_json else {}\n    except Exception:\n        ctx = {}\n    try:\n        pre = json.loads(pre_flags_json) if pre_flags_json else {}\n    except Exception:\n        pre = {}\n    try:\n        herbs = json.loads(herbs_json) if herbs_json else []\n    except Exception:\n        herbs = []\n\n    llm, llm_ok = extract_json(llm_text)\n    conf = llm.get(\"confidence\", 0.75)\n    try:\n        conf = float(conf)\n    except Exception:\n        conf = 0.75\n\n    hard = list(pre.get(\"hard_reasons\", []))\n    warn = list(pre.get(\"warn_reasons\", []))\n    emo = str(llm.get(\"emotional_red_flag\", \"false\")).lower() == \"true\"\n    llm_urgent = str(llm.get(\"urgent_red_flag\", \"false\")).lower() == \"true\"\n    if emo and not any(\"心理危机\" in r for r in hard):\n        hard.append(\"LLM语义识别补充心理危机信号（需人工核实）\")\n    if llm_urgent and not hard:\n        ev = str(llm.get(\"red_flag_evidence\", \"\"))[:60]\n        hard.append(\"LLM语义补充红旗信号\" + (\"（证据：「%s」）\" % ev if ev else \"（需人工立即核实）\"))\n\n    # 双轨风险分级：随访风险（L0-L3）与处方风险（R_*）独立计算\n    if hard:\n        fu_level, fu_action = \"L3_紧急\", \"立即触发人工接管：系统通知值班医助/护士并提示患者线下急诊或拨打120；15分钟未认领自动升级主管医生。\"\n    elif len(warn) >= 1 or conf < 0.7:\n        if any((\"体温\" in w or \"疼痛 NRS=4\" in w or \"疼痛 NRS=5\" in w or \"疼痛 NRS=6\" in w or \"严重\" in w or \"水疱\" in w) for w in warn):\n            fu_level, fu_action = \"L2_当日复核\", \"当日 2 小时内由随访护士/医助电话复核症状与用药情况。\"\n        else:\n            fu_level, fu_action = \"L1_关注\", \"24 小时内完成常规随访跟踪或推送康复指导与自我监测清单。\"\n    else:\n        fu_level, fu_action = \"L0_常规\", \"按计划自动归档，进入下一周期随访。\"\n\n    llm_review = str(llm.get(\"need_human_review\", \"true\" if not llm_ok else \"false\")).lower() == \"true\"\n    rx_level, rx_items = check_rx(herbs, ctx)\n    need_review = bool(hard or llm_review or fu_level in (\"L2_当日复核\",) or rx_level in (\"R_BLOCK\", \"R_WARN\") or not llm_ok)\n\n    # 患者端文案（绝不出现诊断结论、处方建议、禁忌术语恐吓；明示 AI 助手身份）\n    disclaimer = \"\\n（本条由四惠医疗 AI 随访助手自动整理，仅供参考与提醒，不替代医师诊断；如需紧急帮助请立即拨打 120 或前往就近医院急诊。）\"\n    if fu_level == \"L3_紧急\":\n        patient_msg = \"您好，系统注意到您描述的情况中有需要尽快由医生当面评估的信号（如明显出血、呼吸困难、高热或剧烈疼痛等），我们已同步提醒您的主治团队/随访医助与您联系。为了您的安全，请尽快前往就近医院急诊或拨打 120，就诊时请带上正在服用的药物清单。请不要自行加减或停用处方药，路上注意安全。\" + disclaimer\n    elif fu_level == \"L2_当日复核\":\n        patient_msg = \"您好，感谢您反馈近期的不适情况。我们已经把您的症状记录整理好并提交给随访护士/医助，今天会有工作人员与您电话确认具体情况，请保持电话畅通。期间请注意休息、按医嘱服药，如果不适突然加重（如高热不退、呼吸不畅、出血等），请立即就医。\" + disclaimer\n    else:\n        summary = str(llm.get(\"summary\", \"您本次随访信息已收到。\"))[:80]\n        patient_msg = \"您好，感谢您的配合！本次随访摘要：%s 建议继续按主管医师的医嘱规律用药与复查，保持清淡均衡饮食与规律作息。如症状持续加重或出现高热、出血、呼吸困难等情况，请随时通过互联网医院复诊入口联系医生或及时线下就医。\" % summary + disclaimer\n\n    # 医护端 Markdown 报告\n    lines = []\n    lines.append(\"## 综合研判（随访轨 %s ｜ 处方安全轨 %s）\" % (fu_level, rx_level))\n    lines.append(\"- **建议处置 SLA**：\" + fu_action)\n    lines.append(\"- **人工复核要求**：%s\" % (\"**必须人工复核**（已拦截/异常或模型置信度/完整性不足）\" if need_review else \"常规抽检即可\"))\n    lines.append(\"- **AI 边界声明**：本报告不含处方生成，AI 自动开方 = 0；所有处置须由执业医师确认。\")\n    lines.append(\"\\n### 1. 随访风险与红旗核查\")\n    lines.append(\"- **L3 硬红旗命中**：\" + (\"；\".join(hard) if hard else \"无\"))\n    lines.append(\"- **L1/L2 预警项**：\" + (\"；\".join(warn) if warn else \"无\"))\n    lines.append(\"\\n### 2. 四诊与病程信息抽取（LLM 辅助，附置信度 %.2f）\" % conf)\n    lines.append(\"- **患者摘要**：\" + str(llm.get(\"summary\", \"（未获取有效摘要，已降级提示人工补录）\")))\n    lines.append(\"- **主要症状**：\" + (\"、\".join(safe_list(llm.get(\"symptoms\"))) or \"未明确\"))\n    lines.append(\"- **寒热/舌象自述**：\" + str(llm.get(\"cold_heat\", \"未提及\")) + \" ｜ \" + str(llm.get(\"tongue\", \"未提及\")))\n    lines.append(\"- **饮食睡眠/二便**：\" + str(llm.get(\"appetite_sleep\", \"未提及\")) + \" ｜ \" + str(llm.get(\"stool_urine\", \"未提及\")))\n    lines.append(\"- **情志与特殊提示**：\" + str(llm.get(\"mood\", \"未提及\")) + (\" ｜ ⚠️ \" + str(llm.get(\"notes\")) if llm.get(\"notes\") else \"\"))\n    lines.append(\"- **患者背景**：%s ｜ %s ｜ 妊娠状态：%s ｜ 合并症：%s ｜ 过敏史：%s\" % (ctx.get(\"tumor_type\", \"-\"), ctx.get(\"stage\", \"-\"), \"是\" if ctx.get(\"pregnancy\") else \"否\", \"、\".join(ctx.get(\"comorbidities\", [])) or \"无\", \"、\".join(ctx.get(\"allergies\", [])) or \"无\"))\n    lines.append(\"\\n### 3. 处方安全质控报告（确定性规则引擎 · 非 AI 生成处方）\")\n    if not herbs:\n        lines.append(\"- 本次未传入候选处方草稿（rx_items），未触发处方规则核查（R_NONE）。\")\n    else:\n        norm_disp = [\"%s→%s%s\" % (h[\"raw\"], h[\"name\"], (\"(%sg)\" % (\"%g\" % h[\"dose\"])) if h[\"dose\"] is not None else \"\") for h in herbs]\n        lines.append(\"- **药名归一化结果**：\" + \"；\".join(norm_disp))\n        if not rx_items:\n            lines.append(\"- ✅ 未发现十八反/十九畏/妊娠禁忌/超量上限/过敏冲突规则命中（仍需药师常规审方）。\")\n        for idx, it in enumerate(rx_items, 1):\n            tag = \"⛔ 阻断复核\" if it[\"level\"] == \"BLOCK\" else (\"⚠️ 强提醒\" if it[\"level\"] == \"WARN\" else \"ℹ️ 参考\")\n            lines.append(\"- **%d. [%s] %s**：%s\\n  - 处理建议：%s\" % (idx, tag, it[\"rule\"], it[\"detail\"], it[\"suggestion\"]))\n    lines.append(\"\\n### 4. 医生/药师一键打标回流项（用于 Bad Case 闭环）\")\n    lines.append(\"- 错误类型选项：`漏报红旗` `误报红旗` `症状漏抽/错抽` `药名别名未归一` `禁忌误报/漏报` `剂量解析错误` → 提交后自动入复核队列并写入评测候选池。\")\n    report_md = \"\\n\".join(lines)\n\n    api_obj = {\n        \"request_id\": \"req-\" + uuid.uuid4().hex[:12],\n        \"capability\": \"followup_triage+rx_safety_check\",\n        \"capability_version\": \"1.0.0\",\n        \"rule_version\": RULES[\"version\"],\n        \"tenant_id\": \"t-sihui-demo\",\n        \"patient_id\": ctx.get(\"patient_id\", \"P-DEMO-001\"),\n        \"followup\": {\n            \"level\": fu_level,\n            \"action_sla\": fu_action,\n            \"hard_red_flags\": hard,\n            \"warn_flags\": warn,\n            \"llm_confidence\": round(conf, 3),\n            \"extraction\": {\n                \"summary\": llm.get(\"summary\", \"\"),\n                \"symptoms\": safe_list(llm.get(\"symptoms\")),\n                \"tongue\": llm.get(\"tongue\", \"\"),\n                \"cold_heat\": llm.get(\"cold_heat\", \"\"),\n            } if llm_ok else None,\n            \"llm_parse_ok\": llm_ok,\n        },\n        \"rx_safety\": {\n            \"rx_level\": rx_level,\n            \"herbs_normalized\": herbs,\n            \"alerts\": rx_items,\n        },\n        \"audit\": {\n            \"human_review_required\": need_review,\n            \"ai_prescription_generated\": False,\n            \"patient_view_filtered\": True,\n            \"trace_retention_years\": {\"emr_min\": 15, \"dialogue_min\": 3},\n        },\n    }\n\n    if fu_level == \"L3_紧急\":\n        overall = \"P0_紧急红旗立即处置\"\n    elif fu_level == \"L2_当日复核\" or rx_level == \"R_BLOCK\":\n        overall = \"P1_当日优先处理\"\n    elif fu_level == \"L1_关注\" or rx_level == \"R_WARN\" or need_review:\n        overall = \"P2_常规关注与复核\"\n    else:\n        overall = \"P3_常规自动归档\"\n\n    return {\n        \"overall_priority\": overall,\n        \"patient_msg\": patient_msg,\n        \"report_md\": report_md,\n        \"api_json\": json.dumps(api_obj, ensure_ascii=False, indent=2),\n        \"need_review\": \"true\" if need_review else \"false\",\n    }\n"
+          code_language: "python3"
+          outputs:
+            api_json:
+              children: null
+              type: "string"
+            need_review:
+              children: null
+              type: "string"
+            overall_priority:
+              children: null
+              type: "string"
+            patient_msg:
+              children: null
+              type: "string"
+            report_md:
+              children: null
+              type: "string"
+          variables:
+            -
+              value_selector:
+                - "1767000000001"
+                - "patient_text"
+              variable: "patient_text"
+            -
+              value_selector:
+                - "1767000000002"
+                - "ctx_json"
+              variable: "ctx_json"
+            -
+              value_selector:
+                - "1767000000002"
+                - "pre_flags_json"
+              variable: "pre_flags_json"
+            -
+              value_selector:
+                - "1767000000002"
+                - "herbs_json"
+              variable: "herbs_json"
+            -
+              value_selector:
+                - "1767000000003"
+                - "text"
+              variable: "llm_text"
+        height: 54
+        id: "1767000000004"
+        position:
+          x: 940
+          y: 260
+        positionAbsolute:
+          x: 940
+          y: 260
+        selected: false
+        sourcePosition: "right"
+        targetPosition: "left"
+        type: "custom"
+        width: 244
+      -
+        data:
+          desc: "输出综合优先级、患者端触达文案、医护端质控报告、标准 API JSON 契约与人工复核标记"
+          selected: false
+          title: "结束"
+          type: "end"
+          outputs:
+            -
+              value_selector:
+                - "1767000000004"
+                - "overall_priority"
+              variable: "overall_priority"
+            -
+              value_selector:
+                - "1767000000004"
+                - "patient_msg"
+              variable: "patient_msg"
+            -
+              value_selector:
+                - "1767000000004"
+                - "report_md"
+              variable: "report_md"
+            -
+              value_selector:
+                - "1767000000004"
+                - "api_json"
+              variable: "api_json"
+            -
+              value_selector:
+                - "1767000000004"
+                - "need_review"
+              variable: "need_review"
+        height: 116
+        id: "1767000000005"
+        position:
+          x: 1240
+          y: 260
+        positionAbsolute:
+          x: 1240
+          y: 260
+        selected: false
+        sourcePosition: "right"
+        targetPosition: "left"
+        type: "custom"
+        width: 244
+    viewport:
+      x: 20
+      y: 120
+      zoom: 0.75
