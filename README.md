@@ -11,7 +11,7 @@
 - 🧭 [进入中文导航站](./cn/index.html)
 - 🌐 [English Navigation](./en/index.html)
 - 🤖 [精选作品1：四惠互联网医院 AI 落地演示](./sihui-ai/)
-- 🤖 [精选作品2：医院输血科临床用血agent 演示]([./bloodops-agent/bloodops_agent.html))
+- 🤖 [精选作品2：医院输血科临床用血agent 演示]([./bloodops-agent/index.html))
 - 💻 [GitHub 仓库](https://github.com/fengzi2018/fengzi2018.github.io)
 
 ## 本站内容
