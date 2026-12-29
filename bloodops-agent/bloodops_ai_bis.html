@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BloodOps AI 副驾驶 · 医院输血科 BIS 嵌入式工作台原型</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap');
+  body {
+    font-family: 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: #F1F5F9;
+    color: #0F172A;
+  }
+  .font-mono-code {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+  .pulse-dot {
+    animation: pulseRing 1.8s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+  }
+  @keyframes pulseRing {
+    0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55); }
+    70% { box-shadow: 0 0 0 8px rgba(220, 38, 38, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+  }
+  .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+  .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+  .scrollbar-thin::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 999px; }
+</style>
+</head>
+<body class="min-h-screen flex flex-col overflow-x-hidden">
+
+  <!-- Top Single-Line Hospital BIS + Copilot Header -->
+  <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30">
+    <div class="max-w-[1600px] mx-auto px-4 h-14 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-red-600 flex items-center justify-center shrink-0">
+          <i data-lucide="droplet" class="w-4 h-4 text-white"></i>
+        </div>
+        <div class="truncate">
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-sm sm:text-base tracking-tight truncate">输血科 BIS 工作站</span>
+            <span class="hidden md:inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-300 border border-teal-500/30">
+              <i data-lucide="sparkles" class="w-3 h-3"></i> BloodOps AI 副驾驶
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- View Switcher Tabs -->
+      <nav class="flex items-center bg-slate-800/90 p-1 rounded-lg text-xs sm:text-sm shrink-0">
+        <button id="tab-workbench" type="button" class="nav-tab px-3 py-1.5 rounded-md font-medium transition bg-white text-slate-900">
+          BIS 审核台
+        </button>
+        <button id="tab-board" type="button" class="nav-tab px-3 py-1.5 rounded-md font-medium transition text-slate-300 hover:text-white">
+          预警大屏
+        </button>
+        <button id="tab-push" type="button" class="nav-tab px-3 py-1.5 rounded-md font-medium transition text-slate-300 hover:text-white relative">
+          医护端推送
+          <span id="push-badge" class="ml-1 inline-flex items-center justify-center px-1.5 py-0.2 text-[10px] font-bold rounded-full bg-red-500 text-white">2</span>
+        </button>
+      </nav>
+
+      <!-- Degraded Fallback Toggle -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btn-toggle-fallback" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 transition">
+          <span id="status-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span id="status-label" class="hidden sm:inline">AI 正常在线</span>
+          <span class="sm:hidden">在线</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Degraded Mode Global Banner (Hidden by default) -->
+  <div id="degraded-banner" class="hidden bg-red-700 text-white px-4 py-2.5 text-xs sm:text-sm border-b border-red-800">
+    <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2 font-medium">
+        <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0"></i>
+        <span>【卡流程不卡状态 · 熔断降级中】AI 推理节点超时（&gt;2.5s），右侧副驾驶已自动灰化并切换 5 分钟前本地冷备快照。请直接在左侧原生 BIS 界面照常配发血，抢救零阻塞！</span>
+      </div>
+      <button id="btn-restore-ai" type="button" class="px-2.5 py-1 rounded bg-white text-red-700 font-semibold text-xs hover:bg-red-50 transition">
+        恢复 AI 服务
+      </button>
+    </div>
+  </div>
+
+  <!-- Main Content Area -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-4">
+
+    <!-- ==================== VIEW 1: BIS WORKBENCH + AI COPILOT SIDEBAR ==================== -->
+    <section id="view-workbench" class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+      <!-- LEFT (7 cols): Native Hospital BIS System -->
+      <div class="lg:col-span-7 flex flex-col gap-4">
+
+        <!-- KPI Summary Strip -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="bg-white rounded-xl border border-slate-200 p-3">
+            <div class="text-xs text-slate-500">待审用血单</div>
+            <div class="mt-1 flex items-baseline gap-2">
+              <span id="kpi-pending" class="text-2xl font-bold text-slate-900 font-mono-code">5</span>
+              <span class="text-xs text-red-600 font-medium">含 2 例 Q1</span>
+            </div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 p-3">
+            <div class="text-xs text-slate-500">已 CA 签章出库</div>
+            <div class="mt-1 flex items-baseline gap-2">
+              <span id="kpi-issued" class="text-2xl font-bold text-teal-700 font-mono-code">0</span>
+              <span class="text-xs text-slate-500">本班次</span>
+            </div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 p-3">
+            <div class="text-xs text-slate-500">规则硬红线拦截</div>
+            <div class="mt-1 flex items-baseline gap-2">
+              <span id="kpi-blocked" class="text-2xl font-bold text-red-700 font-mono-code">1</span>
+              <span class="text-xs text-slate-500">零事故兜底</span>
+            </div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 p-3">
+            <div class="text-xs text-slate-500">Bad Case 回流</div>
+            <div class="mt-1 flex items-baseline gap-2">
+              <span id="kpi-badcase" class="text-2xl font-bold text-amber-700 font-mono-code">0</span>
+              <span class="text-xs text-slate-500">自动脱敏入池</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Incoming Blood Requests Queue -->
+        <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div class="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
+            <div class="flex items-center gap-2">
+              <i data-lucide="list-ordered" class="w-4 h-4 text-slate-700"></i>
+              <h2 class="font-bold text-sm text-slate-900">原生 BIS 待配发申请队列（按四象限自动置顶）</h2>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5" id="quadrant-filters">
+              <button data-filter="ALL" type="button" class="filter-btn px-2.5 py-1 rounded-md text-xs font-medium bg-slate-900 text-white">全部</button>
+              <button data-filter="Q1" type="button" class="filter-btn px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200">Q1 紧急</button>
+              <button data-filter="Q2" type="button" class="filter-btn px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200">Q2 择期</button>
+              <button data-filter="Q3" type="button" class="filter-btn px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200">Q3 核验</button>
+            </div>
+          </div>
+          <div id="order-list" class="divide-y divide-slate-100 max-h-[340px] overflow-y-auto scrollbar-thin">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+
+        <!-- Native BIS Issue Form (Filled by AI or Manually) -->
+        <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
+            <div class="flex items-center gap-2">
+              <i data-lucide="file-check-2" class="w-4 h-4 text-teal-700"></i>
+              <h2 class="font-bold text-sm text-slate-900">原生 BIS 配发血执行表单（仅持证技师 CA 签章生效）</h2>
+            </div>
+            <span id="bis-form-badge" class="text-[11px] font-mono-code px-2 py-0.5 rounded bg-slate-100 text-slate-600">等待回填</span>
+          </div>
+          <div class="p-4">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div class="bg-slate-50 rounded-lg p-2.5 border border-slate-200/80">
+                <div class="text-slate-500">申请单号 / 脱敏令牌</div>
+                <div id="form-order-id" class="mt-1 font-mono-code font-semibold text-slate-900">—</div>
+              </div>
+              <div class="bg-slate-50 rounded-lg p-2.5 border border-slate-200/80">
+                <div class="text-slate-500">患者血型 / 申请成分</div>
+                <div id="form-blood-info" class="mt-1 font-semibold text-slate-900">—</div>
+              </div>
+              <div class="bg-slate-50 rounded-lg p-2.5 border border-slate-200/80">
+                <div class="text-slate-500">审核放行级别</div>
+                <div id="form-approval-level" class="mt-1 font-semibold text-slate-900">—</div>
+              </div>
+            </div>
+
+            <div class="mt-3">
+              <label for="form-bags-input" class="block text-xs font-medium text-slate-700 mb-1">
+                配发血袋条码（支持 AI 一键按 FEFO 回填，或人工扫码/手录）
+              </label>
+              <input id="form-bags-input" type="text" placeholder="点击右侧「一键采纳回填 BIS」自动填入近效期血袋号，或在降级时人工录入"
+                class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-mono-code focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-teal-600">
+            </div>
+
+            <div class="mt-4 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+              <div class="text-xs text-slate-500 flex items-center gap-1.5">
+                <i data-lucide="shield-check" class="w-4 h-4 text-teal-700"></i>
+                <span>Agent 无出库权限，正式扣库须由技师 CA 签章</span>
+              </div>
+              <button id="btn-ca-issue" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-teal-700 text-white text-xs font-semibold hover:bg-teal-800 disabled:opacity-40 disabled:cursor-not-allowed transition">
+                <i data-lucide="key-round" class="w-3.5 h-3.5"></i>
+                <span>CA 数字签章 · 正式出库发血</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Audit Log Strip -->
+        <div class="bg-white rounded-xl border border-slate-200 p-3.5">
+          <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+              <i data-lucide="scroll-text" class="w-3.5 h-3.5 text-slate-600"></i>
+              <span>全链路不可篡改审计留痕（Append-Only · 30 年归档）</span>
+            </div>
+            <span class="text-[11px] font-mono-code text-slate-500">TraceID 实时落盘</span>
+          </div>
+          <div id="audit-log-list" class="space-y-1.5 max-h-28 overflow-y-auto scrollbar-thin text-xs font-mono-code">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT (5 cols): BloodOps AI Copilot Sidebar -->
+      <aside class="lg:col-span-5 relative">
+        <div id="copilot-panel" class="bg-white rounded-xl border-2 border-teal-700/30 shadow-sm overflow-hidden flex flex-col">
+          <!-- Copilot Header -->
+          <div class="px-4 py-3 bg-gradient-to-r from-slate-900 to-teal-950 text-white flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <i data-lucide="bot" class="w-4 h-4 text-teal-300"></i>
+              <span class="font-bold text-sm">BloodOps AI 副驾驶</span>
+              <span id="copilot-trace" class="text-[11px] font-mono-code text-teal-200/90 bg-white/10 px-1.5 py-0.5 rounded">trc_9a81f2</span>
+            </div>
+            <span id="copilot-latency" class="text-[11px] font-mono-code text-emerald-300">耗时 1.4s</span>
+          </div>
+
+          <!-- Degraded Overlay inside Sidebar -->
+          <div id="copilot-degraded-mask" class="hidden p-5 bg-slate-100 border-b border-slate-200 text-center">
+            <div class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-red-100 text-red-700 mb-2">
+              <i data-lucide="wifi-off" class="w-5 h-5"></i>
+            </div>
+            <div class="text-sm font-bold text-slate-900">AI 推理服务已熔断降级</div>
+            <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+              当前仅展示 5 分钟前 BIS 本地冷备库存快照（非实时数据，请人工核对储血冰箱）。左侧原生 BIS 表单可照常人工录入袋号并 CA 签章出库。
+            </p>
+            <div class="mt-3 grid grid-cols-4 gap-2 text-xs font-mono-code">
+              <div class="bg-white border border-slate-200 rounded p-2"><div class="text-slate-500">O+ RBC</div><div class="font-bold text-slate-900">14U</div></div>
+              <div class="bg-white border border-slate-200 rounded p-2"><div class="text-slate-500">A+ RBC</div><div class="font-bold text-slate-900">12U</div></div>
+              <div class="bg-white border border-slate-200 rounded p-2"><div class="text-slate-500">B+ RBC</div><div class="font-bold text-slate-900">18U</div></div>
+              <div class="bg-white border border-slate-200 rounded p-2"><div class="text-slate-500">AB- RBC</div><div class="font-bold text-red-700">1U</div></div>
+            </div>
+          </div>
+
+          <!-- Dynamic AI Recommendation Body -->
+          <div id="copilot-body" class="p-4 space-y-4">
+            <!-- Populated by JS -->
+          </div>
+
+          <!-- Bottom Q4 Quick Ask Bar -->
+          <div class="border-t border-slate-200 bg-slate-50 p-3.5">
+            <div class="text-[11px] font-semibold text-slate-600 mb-2 flex items-center justify-between">
+              <span>Q4 轻量问答 · 盘点与规范速查（自动带条款溯源）</span>
+              <span class="font-mono-code text-teal-700">轻模型 · 0.8s</span>
+            </div>
+            <div class="flex flex-wrap gap-1.5 mb-2.5">
+              <button type="button" data-q="查7天近效期红细胞" class="quick-q px-2 py-1 rounded-md bg-white border border-slate-200 text-[11px] text-slate-700 hover:border-teal-600 hover:text-teal-800 transition">查 7 天近效期红细胞</button>
+              <button type="button" data-q="一次性输血多少需要医务处审批" class="quick-q px-2 py-1 rounded-md bg-white border border-slate-200 text-[11px] text-slate-700 hover:border-teal-600 hover:text-teal-800 transition">≥1600ml 审批制度</button>
+              <button type="button" data-q="预测未来72小时缺口" class="quick-q px-2 py-1 rounded-md bg-white border border-slate-200 text-[11px] text-slate-700 hover:border-teal-600 hover:text-teal-800 transition">未来 72h 缺口预测</button>
+            </div>
+            <div class="flex gap-2">
+              <input id="copilot-chat-input" type="text" placeholder="输入库存盘点或输血规范问题..."
+                class="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-teal-600">
+              <button id="btn-copilot-send" type="button" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 transition">
+                提问
+              </button>
+            </div>
+            <div id="copilot-chat-reply" class="hidden mt-2.5 p-2.5 rounded-lg bg-white border border-teal-200 text-xs text-slate-700 leading-relaxed">
+              <!-- Quick answer rendered here -->
+            </div>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- ==================== VIEW 2: BLOOD BANK COMMAND BOARD ==================== -->
+    <section id="view-board" class="hidden space-y-4">
+      <div class="bg-slate-900 text-white rounded-xl p-5 border border-slate-800">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800">
+          <div>
+            <h2 class="text-lg font-bold flex items-center gap-2">
+              <i data-lucide="monitor" class="w-5 h-5 text-teal-400"></i>
+              <span>输血科中央库存预警与 72 小时用血预测大屏</span>
+            </h2>
+            <p class="text-xs text-slate-400 mt-0.5">面向值班长与科主任 · 实时联动 BIS 储血冰箱与明日手术排班表</p>
+          </div>
+          <div class="flex items-center gap-3 text-xs font-mono-code">
+            <span class="px-2.5 py-1 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">预测模型：blood-ts-v2.1</span>
+            <span class="px-2.5 py-1 rounded bg-red-500/20 text-red-300 border border-red-500/30">安全警戒触发：AB- / O+</span>
+          </div>
+        </div>
+
+        <!-- Blood Type Inventory Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
+          <div class="bg-slate-800/80 rounded-xl p-4 border border-slate-700">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-bold text-white">O 型 RhD+ 悬浮红细胞</span>
+              <span class="text-[11px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-medium">预测紧缺</span>
+            </div>
+            <div class="mt-3 flex items-baseline justify-between font-mono-code">
+              <span class="text-3xl font-bold text-white">14.0 U</span>
+              <span class="text-xs text-slate-400">安全线 10U</span>
+            </div>
+            <div class="mt-2 h-2 rounded-full bg-slate-700 overflow-hidden">
+              <div class="h-full bg-amber-400 rounded-full" style="width: 56%"></div>
+            </div>
+            <div class="mt-2.5 text-xs text-slate-300 flex justify-between">
+              <span>72h 预计消耗：<strong class="text-amber-300">22U</strong></span>
+              <span>建议订血：<strong class="text-white">20U</strong></span>
+            </div>
+          </div>
+
+          <div class="bg-slate-800/80 rounded-xl p-4 border border-slate-700">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-bold text-white">A 型 RhD+ 悬浮红细胞</span>
+              <span class="text-[11px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-medium">库存健康</span>
+            </div>
+            <div class="mt-3 flex items-baseline justify-between font-mono-code">
+              <span class="text-3xl font-bold text-white">24.0 U</span>
+              <span class="text-xs text-slate-400">安全线 12U</span>
+            </div>
+            <div class="mt-2 h-2 rounded-full bg-slate-700 overflow-hidden">
+              <div class="h-full bg-emerald-400 rounded-full" style="width: 82%"></div>
+            </div>
+            <div class="mt-2.5 text-xs text-slate-300 flex justify-between">
+              <span>72h 预计消耗：14U</span>
+              <span>近效期(≤7天)：<strong class="text-teal-300">4U</strong></span>
+            </div>
+          </div>
+
+          <div class="bg-slate-800/80 rounded-xl p-4 border border-slate-700">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-bold text-white">B 型 RhD+ 悬浮红细胞</span>
+              <span class="text-[11px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-medium">库存健康</span>
+            </div>
+            <div class="mt-3 flex items-baseline justify-between font-mono-code">
+              <span class="text-3xl font-bold text-white">18.0 U</span>
+              <span class="text-xs text-slate-400">安全线 10U</span>
+            </div>
+            <div class="mt-2 h-2 rounded-full bg-slate-700 overflow-hidden">
+              <div class="h-full bg-emerald-400 rounded-full" style="width: 72%"></div>
+            </div>
+            <div class="mt-2.5 text-xs text-slate-300 flex justify-between">
+              <span>72h 预计消耗：11U</span>
+              <span>近效期(≤7天)：<strong class="text-teal-300">6U</strong></span>
+            </div>
+          </div>
+
+          <div class="bg-slate-800/80 rounded-xl p-4 border border-red-500/50">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-bold text-white">AB 型 RhD- 稀有血型</span>
+              <span class="text-[11px] px-2 py-0.5 rounded bg-red-500/25 text-red-300 font-medium">跌破警戒线</span>
+            </div>
+            <div class="mt-3 flex items-baseline justify-between font-mono-code">
+              <span class="text-3xl font-bold text-red-400">1.0 U</span>
+              <span class="text-xs text-slate-400">安全线 4U</span>
+            </div>
+            <div class="mt-2 h-2 rounded-full bg-slate-700 overflow-hidden">
+              <div class="h-full bg-red-500 rounded-full" style="width: 18%"></div>
+            </div>
+            <div class="mt-2.5 text-xs text-slate-300 flex justify-between">
+              <span>明日产科备血：4U</span>
+              <span class="text-red-300 font-semibold">已起草血站调剂</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- FEFO Near-Expiry Table -->
+        <div class="mt-5 bg-slate-800/60 rounded-xl border border-slate-700 p-4">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-bold text-white">未来 7 天近效期红细胞清单（FEFO 强制优先消耗队列）</h3>
+            <span class="text-xs text-teal-300 font-mono-code">系统已自动绑定至 Q2 择期手术推荐</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="text-slate-400 border-b border-slate-700 font-mono-code">
+                <tr>
+                  <th class="py-2 pr-4">血袋编码</th>
+                  <th class="py-2 pr-4">血型 / 成分</th>
+                  <th class="py-2 pr-4">规格</th>
+                  <th class="py-2 pr-4">储血冰箱</th>
+                  <th class="py-2 pr-4">剩余效期</th>
+                  <th class="py-2">AI 调度状态</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-700/70 text-slate-200 font-mono-code">
+                <tr>
+                  <td class="py-2.5 pr-4 font-semibold">202612010088</td>
+                  <td class="py-2.5 pr-4">O+ 悬浮红细胞</td>
+                  <td class="py-2.5 pr-4">2.0 U</td>
+                  <td class="py-2.5 pr-4">FRIDGE-A2</td>
+                  <td class="py-2.5 pr-4 text-amber-300 font-bold">5 天</td>
+                  <td class="py-2.5 font-sans text-teal-300">已优先推荐给心外科 Q2 备血单</td>
+                </tr>
+                <tr>
+                  <td class="py-2.5 pr-4 font-semibold">202612020114</td>
+                  <td class="py-2.5 pr-4">O+ 悬浮红细胞</td>
+                  <td class="py-2.5 pr-4">2.0 U</td>
+                  <td class="py-2.5 pr-4">FRIDGE-A2</td>
+                  <td class="py-2.5 pr-4 text-amber-300 font-bold">6 天</td>
+                  <td class="py-2.5 font-sans text-teal-300">已优先推荐给心外科 Q2 备血单</td>
+                </tr>
+                <tr>
+                  <td class="py-2.5 pr-4 font-semibold">202612030059</td>
+                  <td class="py-2.5 pr-4">B+ 悬浮红细胞</td>
+                  <td class="py-2.5 pr-4">2.0 U</td>
+                  <td class="py-2.5 pr-4">FRIDGE-B1</td>
+                  <td class="py-2.5 pr-4 text-amber-300 font-bold">6 天</td>
+                  <td class="py-2.5 font-sans text-slate-300">待分配（优先匹配明日胃癌择期术）</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: CLINICIAN & NURSE PUSH PREVIEW ==================== -->
+    <section id="view-push" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <!-- Doctor HIS Push Card -->
+      <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div class="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
+          <div class="flex items-center gap-2 text-sm font-bold">
+            <i data-lucide="stethoscope" class="w-4 h-4 text-sky-400"></i>
+            <span>医生端 HIS 嵌入式消息（仅异常/抢救/技师确认后推送）</span>
+          </div>
+          <span class="text-[11px] bg-sky-500/20 text-sky-300 px-2 py-0.5 rounded">防弹窗疲劳策略</span>
+        </div>
+        <div id="doctor-push-list" class="p-4 space-y-3">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <!-- Nurse PDA Push Card -->
+      <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div class="px-4 py-3 bg-teal-900 text-white flex items-center justify-between">
+          <div class="flex items-center gap-2 text-sm font-bold">
+            <i data-lucide="smartphone" class="w-4 h-4 text-teal-300"></i>
+            <span>病房护士 PDA 取血与输注倒计时提醒</span>
+          </div>
+          <span class="text-[11px] bg-teal-500/25 text-teal-200 px-2 py-0.5 rounded">出库即触发</span>
+        </div>
+        <div id="nurse-push-list" class="p-4 space-y-3">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Bad Case Rejection Modal (In-Page, No alert/prompt) -->
+  <div id="badcase-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl max-w-md w-full border border-slate-200 shadow-xl overflow-hidden">
+      <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+        <h3 class="font-bold text-sm text-slate-900">驳回 AI 草案并自动回流 Bad Case 池</h3>
+        <button id="btn-close-modal" type="button" class="text-slate-400 hover:text-slate-600">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <p class="text-slate-600">系统将自动脱敏抓取本次请求的 Prompt、召回 Chunk、工具返回值与你的修改原因，纳入周度回归评测集。</p>
+        <div>
+          <label for="bc-reason-select" class="block font-semibold text-slate-800 mb-1">选择错误根因分类</label>
+          <select id="bc-reason-select" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs">
+            <option value="四象限紧急度误判">四象限紧急度误判</option>
+            <option value="FEFO 效期推荐不合理（患者需新鲜血）">FEFO 效期推荐不合理（患者需新鲜血）</option>
+            <option value="临床规范条款引用不精准">临床规范条款引用不精准</option>
+            <option value="库内可用袋数与实际冰箱不符">库内可用袋数与实际冰箱不符</option>
+          </select>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button id="btn-cancel-bc" type="button" class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 font-medium hover:bg-slate-50">取消</button>
+          <button id="btn-confirm-bc" type="button" class="px-3 py-1.5 rounded-lg bg-amber-600 text-white font-semibold hover:bg-amber-700">确认驳回并入池</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-box" class="fixed bottom-4 right-4 z-50 space-y-2 pointer-events-none"></div>
+
+<script>
+const ORDERS = [
+  {
+    id: "ORD-20261229-01",
+    traceId: "trc_q1_9a81f2",
+    quadrant: "Q1",
+    quadLabel: "Q1 重要紧急",
+    dept: "急诊抢救室",
+    patientToken: "PT_9912A",
+    diagnosis: "车祸多发伤失血性休克（启动 MTP）",
+    patientBlood: "O 型 RhD+",
+    requested: "4U 悬浮红细胞 + 400ml 血浆",
+    labs: { hb: "54 g/L", plt: "118×10⁹/L", antibody: "阴性", specimen: "有效（2h前采集）" },
+    latency: "1.4s",
+    status: "pending",
+    hardBlocked: false,
+    approvalLevel: "绿色通道先行 + 事后补审",
+    recommendedBags: "202612010088(2U,O+,余5天), 202612020114(2U,O+,余6天), FFP-20261210-03(400ml)",
+    rules: [
+      { id: "RULE_Q1_FAST_PATH", ok: true, text: "客观指标 Hb 54 g/L 符合大出血抢救，已走 2.5s 快路径" },
+      { id: "RULE_ABO_COMPATIBILITY", ok: true, text: "ABO/RhD 主侧完全相合（O+ → O+）" },
+      { id: "RULE_BIS_VALUE_MATCH", ok: true, text: "BIS 实时可发 O+ 余量 14U，数值 100% 核验一致" }
+    ],
+    aiSummary: "建议立即按 MTP 1:1:1 比例启动首波配发：优先锁定 FRIDGE-A2 中 2 袋近效期 O+ 悬浮红细胞（共 4U）及 400ml O 型血浆，并同步向急诊医生与抢救室护士推送绿色通道就绪通知。",
+    citation: { doc: "《临床输血技术规范》大量输血方案（MTP）", clause: "第 22 条 · 2025-v2", snippet: "急性失血超过全身血容量 30% 或 Hb < 70g/L 伴休克表现时，应立即启动 MTP 绿色通道，按红细胞:血浆 ≈ 1:1 比例迅速配发。" },
+    actionType: "allocate"
+  },
+  {
+    id: "ORD-20261229-02",
+    traceId: "trc_red_422c09",
+    quadrant: "Q1",
+    quadLabel: "Q1 紧急 · 红线拦截",
+    dept: "普外科急诊",
+    patientToken: "PT_7721B",
+    diagnosis: "消化道出血（医生误选 B 型红细胞）",
+    patientBlood: "A 型 RhD+",
+    requested: "2U B 型悬浮红细胞（主侧不合！）",
+    labs: { hb: "66 g/L", plt: "142×10⁹/L", antibody: "阴性", specimen: "有效（5h前采集）" },
+    latency: "0.9s",
+    status: "blocked",
+    hardBlocked: true,
+    approvalLevel: "422 规则硬拦截（禁止放行）",
+    recommendedBags: "",
+    rules: [
+      { id: "RULE_ABO_HARD_REDLINE_BLOCK", ok: false, text: "【致命拦截】患者为 A 型，严禁配发 B 型红细胞（ABO 主侧不合，溶血风险）" },
+      { id: "RULE_SKIP_DRAFT_GENERATION", ok: false, text: "已物理阻断配发草案生成与 BIS 回填权限" }
+    ],
+    aiSummary: "确定性规则引擎已物理拦截本申请单。本院 A+ 红细胞当前实时可发 24U 充足，建议通知普外科立即修正医嘱为 A+ 同型悬浮红细胞（或在极危重无同型时按规范评估 O 型洗涤红细胞）。",
+    citation: { doc: "《临床输血技术规范》相容性输注红线", clause: "第 14 条 · 2025-v2", snippet: "红细胞输注必须严格遵循 ABO 主侧相容原则，任何紧急情况下均严禁向 A 型患者输注 B 型或 AB 型红细胞。" },
+    actionType: "blocked"
+  },
+  {
+    id: "ORD-20261229-03",
+    traceId: "trc_q2_51be12",
+    quadrant: "Q2",
+    quadLabel: "Q2 重要不紧急",
+    dept: "心胸外科",
+    patientToken: "PT_4408C",
+    diagnosis: "明日 09:00 心脏瓣膜置换术择期备血",
+    patientBlood: "O 型 RhD+",
+    requested: "4U 悬浮红细胞（术前预锁）",
+    labs: { hb: "102 g/L", plt: "185×10⁹/L", antibody: "阴性", specimen: "有效（12h前采集）" },
+    latency: "2.1s",
+    status: "pending",
+    hardBlocked: false,
+    approvalLevel: "主管技师前置复核锁库",
+    recommendedBags: "202612010088(2U,O+,余5天), 202612020114(2U,O+,余6天)",
+    rules: [
+      { id: "RULE_FEFO_PRIORITY", ok: true, text: "已强制执行 FEFO，优先匹配 5–6 天近效期批次降低报废率" },
+      { id: "RULE_DRAFT_ONLY_NO_ISSUE", ok: true, text: "草案态预锁至明日 12:00，不扣减正式出库库存" },
+      { id: "RULE_OVER_1600ML_CHECK", ok: true, text: "申请量 800ml < 1600ml，无需医务处双签" }
+    ],
+    aiSummary: "患者为常规成人择期手术且无新鲜血特殊指征，已按 FEFO 自动挑选 FRIDGE-A2 中两袋近效期 O+ 红细胞生成预锁草案。同时检测到明日 O+ 预计消耗偏高，已同步加入大屏 72h 补库提醒。",
+    citation: { doc: "《院内储血效期管理 SOP》", clause: "第 6.2 条 · 2026-v1", snippet: "除新生儿换血、高钾血症等特殊临床指征外，择期手术红细胞备血应严格遵循先近效期先出（FEFO）原则。" },
+    actionType: "allocate"
+  },
+  {
+    id: "ORD-20261229-04",
+    traceId: "trc_q3_884a02",
+    quadrant: "Q3",
+    quadLabel: "Q3 紧急不重要 · 纠偏",
+    dept: "骨科病房",
+    patientToken: "PT_8839D",
+    diagnosis: "术后第 2 天（医生勾选“特级抢救”）",
+    patientBlood: "B 型 RhD+",
+    requested: "2U 悬浮红细胞（加急）",
+    labs: { hb: "92 g/L", plt: "210×10⁹/L", antibody: "阴性", specimen: "有效（18h前采集）" },
+    latency: "1.8s",
+    status: "pending",
+    hardBlocked: false,
+    approvalLevel: "技师确认后发送质询（严禁 AI 直退）",
+    recommendedBags: "",
+    rules: [
+      { id: "RULE_OBJECTIVE_VITALS_OVERRIDE", ok: false, text: "识别为“标签虚报”：LIS 显示 Hb 92 g/L 且生命体征平稳，已从 Q1 自动降级至 Q3" },
+      { id: "RULE_HB_GT_80_CHALLENGE", ok: false, text: "Hb > 80 g/L 且无活动性出血，不符合红细胞加急输注指征" }
+    ],
+    aiSummary: "已为您起草带规范条款的温和质询话术：「您好，系统核对患者最新 Hb 为 92 g/L 且无活动性出血记录，暂不符合《临床输血技术规范》红细胞加急输注指征（Hb < 70g/L 或心肺代偿障碍 < 80g/L）。如存在特殊隐性失血或心肌缺血，请补充临床理由，我们将立即优先配血。」",
+    citation: { doc: "《临床输血技术规范》内科/外科输血指征", clause: "附件三 · 2025-v2", snippet: "外科围手术期患者 Hb > 100g/L 通常不必输血；Hb 在 70–100g/L 之间应结合心肺代偿功能及有无活动性出血综合评估。" },
+    actionType: "challenge"
+  },
+  {
+    id: "ORD-20261229-05",
+    traceId: "trc_q2_301e77",
+    quadrant: "Q2",
+    quadLabel: "Q2 稀有血型预警",
+    dept: "产科病房",
+    patientToken: "PT_6102E",
+    diagnosis: "明日择期剖宫产术前备血（稀有血型）",
+    patientBlood: "AB 型 RhD-（熊猫血）",
+    requested: "4U 悬浮红细胞",
+    labs: { hb: "108 g/L", plt: "176×10⁹/L", antibody: "阴性", specimen: "有效（6h前采集）" },
+    latency: "2.3s",
+    status: "pending",
+    hardBlocked: false,
+    approvalLevel: "主任审核 + 血站调剂确认",
+    recommendedBags: "本院锁定 202612080011(1U,AB-) + 起草市血液中心调剂 3U",
+    rules: [
+      { id: "RULE_NO_FAKE_STOCK", ok: true, text: "BIS 实测本院 AB- 仅余 1U（缺口 3U），严禁虚报充足" },
+      { id: "RULE_RARE_BLOOD_ADVANCE_ALERT", ok: true, text: "已自动起草市血液中心冰冻解冻去甘油红细胞应急调剂单 ALT_0017" }
+    ],
+    aiSummary: "本院 AB- 红细胞库存仅剩 1U，无法满足 4U 备血需求。建议先预锁本院 1U，同时一键确认发出市血液中心 3U 调剂申请单（预计 45 分钟送达），并提示产科同步评估术中回收式自体输血。",
+    citation: { doc: "《RhD 阴性及稀有血型临床用血预案》", clause: "第 4.1 条 · 2025-v2", snippet: "择期手术遇 RhD 阴性库存不足时，应提前联系血液中心预约冰冻解冻去甘油红细胞，并优先评估自体输血方案。" },
+    actionType: "transfer"
+  }
+];
+
+let state = {
+  activeTab: "workbench",
+  filter: "ALL",
+  selectedId: "ORD-20261229-01",
+  degraded: false,
+  issuedCount: 0,
+  badCaseCount: 0,
+  doctorPushes: [
+    {
+      id: "DP-1",
+      tag: "Q1 抢救进度",
+      tagColor: "bg-red-100 text-red-700",
+      target: "急诊抢救室 · 李医生",
+      time: "刚刚",
+      title: "MTP 绿色通道已启动（单号 ORD-20261229-01）",
+      body: "输血科已收到车祸休克患者 O+ 大量用血申请，AI 已完成库内 FEFO 锁定（4U 红细胞 + 400ml 血浆），技师核对签发中，预计 5 分钟内可取血。"
+    }
+  ],
+  nursePushes: [
+    {
+      id: "NP-1",
+      tag: "待取血预警",
+      tagColor: "bg-teal-100 text-teal-800",
+      target: "急诊抢救室责任护士 PDA",
+      time: "2 分钟前",
+      title: "请准备恒温取血箱前往输血科发血窗",
+      body: "患者 PT_9912A 首波抢救血即将出库。请谨记规范：血袋出库后 30 分钟内必须启动输注，单袋 4 小时内输注完毕。"
+    }
+  ],
+  auditLogs: [
+    "[22:15:01] trc_q1_9a81f2 | Q1 快路径路由成功 | 调用 query_blood_inventory (14U 可发) | 规则引擎 3/3 通过",
+    "[22:15:04] trc_red_422c09 | 规则红线 422 拦截 | RULE_ABO_HARD_REDLINE_BLOCK (A型误申B型) | 已阻断草案"
+  ]
+};
+
+function showToast(msg, tone = "teal") {
+  const box = document.getElementById("toast-box");
+  const el = document.createElement("div");
+  const styles = tone === "red"
+    ? "bg-red-700 text-white"
+    : tone === "amber"
+      ? "bg-amber-600 text-white"
+      : "bg-slate-900 text-white";
+  el.className = `${styles} px-3.5 py-2.5 rounded-lg shadow-lg text-xs font-medium flex items-center gap-2 pointer-events-auto transition`;
+  el.textContent = msg;
+  box.appendChild(el);
+  setTimeout(() => { el.remove(); }, 3200);
+}
+
+function addAudit(text) {
+  const now = new Date();
+  const ts = now.toTimeString().slice(0, 8);
+  state.auditLogs.unshift(`[${ts}] ${text}`);
+  renderAuditLogs();
+}
+
+function renderAuditLogs() {
+  const el = document.getElementById("audit-log-list");
+  el.innerHTML = state.auditLogs.map(line =>
+    `<div class="px-2 py-1 rounded bg-slate-50 border border-slate-100 text-slate-700 truncate" title="${line}">${line}</div>`
+  ).join("");
+}
+
+function updateKPIs() {
+  const pending = ORDERS.filter(o => o.status === "pending").length;
+  const blocked = ORDERS.filter(o => o.hardBlocked).length;
+  document.getElementById("kpi-pending").textContent = pending;
+  document.getElementById("kpi-issued").textContent = state.issuedCount;
+  document.getElementById("kpi-blocked").textContent = blocked;
+  document.getElementById("kpi-badcase").textContent = state.badCaseCount;
+  document.getElementById("push-badge").textContent = state.doctorPushes.length + state.nursePushes.length;
+}
+
+function renderOrderList() {
+  const container = document.getElementById("order-list");
+  const filtered = state.filter === "ALL" ? ORDERS : ORDERS.filter(o => o.quadrant === state.filter);
+  container.innerHTML = filtered.map(o => {
+    const active = o.id === state.selectedId;
+    const badgeClass = o.hardBlocked
+      ? "bg-red-700 text-white"
+      : o.quadrant === "Q1"
+        ? "bg-red-100 text-red-700 border border-red-200"
+        : o.quadrant === "Q2"
+          ? "bg-teal-100 text-teal-800 border border-teal-200"
+          : "bg-amber-100 text-amber-800 border border-amber-200";
+    const statusTag = o.status === "issued"
+      ? `<span class="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">已 CA 出库</span>`
+      : o.status === "challenged"
+        ? `<span class="text-[11px] font-semibold text-sky-700 bg-sky-50 px-2 py-0.5 rounded">已推质询</span>`
+        : o.status === "rejected"
+          ? `<span class="text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded">已驳回入池</span>`
+          : o.hardBlocked
+            ? `<span class="text-[11px] font-semibold text-red-700 bg-red-50 px-2 py-0.5 rounded">422 拦截</span>`
+            : `<span class="text-[11px] font-medium text-slate-500">待审核</span>`;
+
+    return `
+      <div data-order-id="${o.id}" class="order-row px-4 py-3 cursor-pointer transition ${active ? 'bg-teal-50/70 border-l-4 border-l-teal-700' : 'hover:bg-slate-50 border-l-4 border-l-transparent'}">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            ${o.quadrant === "Q1" && !o.hardBlocked && o.status === "pending" ? '<span class="w-2 h-2 rounded-full bg-red-600 pulse-dot shrink-0"></span>' : ''}
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded ${badgeClass} shrink-0">${o.quadLabel}</span>
+            <span class="text-xs font-bold text-slate-900 truncate">${o.dept} · ${o.diagnosis}</span>
+          </div>
+          ${statusTag}
+        </div>
+        <div class="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+          <span class="font-mono-code">${o.id}</span>
+          <span>患者：<strong class="text-slate-800">${o.patientBlood}</strong> (${o.patientToken})</span>
+          <span>申请：<strong class="text-slate-800">${o.requested}</strong></span>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  container.querySelectorAll(".order-row").forEach(row => {
+    row.addEventListener("click", () => {
+      state.selectedId = row.dataset.orderId;
+      renderAll();
+    });
+  });
+}
+
+function renderBISForm(order) {
+  document.getElementById("form-order-id").textContent = `${order.id} / ${order.patientToken}`;
+  document.getElementById("form-blood-info").textContent = `${order.patientBlood} · ${order.requested}`;
+  document.getElementById("form-approval-level").textContent = order.approvalLevel;
+  const badge = document.getElementById("bis-form-badge");
+  const btnIssue = document.getElementById("btn-ca-issue");
+  const input = document.getElementById("form-bags-input");
+
+  if (order.hardBlocked) {
+    badge.textContent = "规则引擎 422 拦截";
+    badge.className = "text-[11px] font-mono-code px-2 py-0.5 rounded bg-red-100 text-red-700 font-semibold";
+    input.value = "";
+    input.disabled = true;
+    btnIssue.disabled = true;
+  } else if (order.status === "issued") {
+    badge.textContent = "已 CA 签章出库";
+    badge.className = "text-[11px] font-mono-code px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold";
+    input.disabled = true;
+    btnIssue.disabled = true;
+  } else {
+    input.disabled = false;
+    btnIssue.disabled = false;
+    if (order._adopted) {
+      badge.textContent = "AI 草案已回填 · 待签章";
+      badge.className = "text-[11px] font-mono-code px-2 py-0.5 rounded bg-teal-100 text-teal-800 font-semibold";
+      input.value = order.recommendedBags;
+    } else {
+      badge.textContent = state.degraded ? "降级原生人工模式" : "等待回填 / 人工录入";
+      badge.className = "text-[11px] font-mono-code px-2 py-0.5 rounded bg-slate-100 text-slate-600";
+      input.value = "";
+    }
+  }
+}
+
+function renderCopilot(order) {
+  document.getElementById("copilot-trace").textContent = order.traceId;
+  document.getElementById("copilot-latency").textContent = state.degraded ? "已熔断降级" : `耗时 ${order.latency}`;
+  const body = document.getElementById("copilot-body");
+  const mask = document.getElementById("copilot-degraded-mask");
+
+  if (state.degraded) {
+    mask.classList.remove("hidden");
+    body.classList.add("opacity-40", "pointer-events-none");
+  } else {
+    mask.classList.add("hidden");
+    body.classList.remove("opacity-40", "pointer-events-none");
+  }
+
+  const rulesHtml = order.rules.map(r => `
+    <div class="flex items-start gap-2 text-xs p-2 rounded-lg ${r.ok ? 'bg-emerald-50/80 text-emerald-900 border border-emerald-200/70' : 'bg-red-50 text-red-900 border border-red-200'}">
+      <span class="font-bold shrink-0">${r.ok ? '✓' : '✕'}</span>
+      <div>
+        <span class="font-mono-code text-[11px] font-semibold mr-1">[${r.id}]</span>
+        <span>${r.text}</span>
+      </div>
+    </div>
+  `).join("");
+
+  let actionsHtml = "";
+  if (order.hardBlocked) {
+    actionsHtml = `
+      <div class="flex flex-wrap gap-2">
+        <button type="button" disabled class="flex-1 px-3 py-2 rounded-lg bg-slate-200 text-slate-500 text-xs font-semibold cursor-not-allowed">
+          已硬红线阻断 · 禁止回填 BIS
+        </button>
+        <button id="btn-notify-fix" type="button" class="px-3 py-2 rounded-lg bg-red-700 text-white text-xs font-semibold hover:bg-red-800 transition">
+          通知临床修正医嘱
+        </button>
+      </div>
+    `;
+  } else if (order.actionType === "challenge") {
+    actionsHtml = `
+      <div class="flex flex-wrap gap-2">
+        <button id="btn-send-challenge" type="button" class="flex-1 px-3 py-2 rounded-lg bg-sky-700 text-white text-xs font-semibold hover:bg-sky-800 transition">
+          技师确认 · 推送质询给医生端
+        </button>
+        <button id="btn-reject-bc" type="button" class="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-medium hover:bg-slate-50 transition">
+          驳回入 Bad Case
+        </button>
+      </div>
+    `;
+  } else {
+    actionsHtml = `
+      <div class="flex flex-wrap gap-2">
+        <button id="btn-adopt-draft" type="button" class="flex-1 px-3 py-2 rounded-lg bg-teal-700 text-white text-xs font-semibold hover:bg-teal-800 transition">
+          ${order.actionType === "transfer" ? "一键预锁 1U + 确认血站调剂单" : "一键采纳 FEFO 草案回填 BIS"}
+        </button>
+        <button id="btn-reject-bc" type="button" class="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-medium hover:bg-slate-50 transition">
+          驳回并记录 Bad Case
+        </button>
+      </div>
+    `;
+  }
+
+  body.innerHTML = `
+    <!-- LIS Snapshot -->
+    <div>
+      <div class="text-[11px] font-bold uppercase tracking-wide text-slate-500 mb-1.5">LIS 客观指标快照（工具自动拉取）</div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+        <div class="bg-slate-50 border border-slate-200 rounded-lg p-2"><div class="text-slate-500 text-[11px]">血红蛋白 Hb</div><div class="font-mono-code font-bold text-slate-900 mt-0.5">${order.labs.hb}</div></div>
+        <div class="bg-slate-50 border border-slate-200 rounded-lg p-2"><div class="text-slate-500 text-[11px]">血小板 Plt</div><div class="font-mono-code font-bold text-slate-900 mt-0.5">${order.labs.plt}</div></div>
+        <div class="bg-slate-50 border border-slate-200 rounded-lg p-2"><div class="text-slate-500 text-[11px]">不规则抗体</div><div class="font-bold text-emerald-700 mt-0.5">${order.labs.antibody}</div></div>
+        <div class="bg-slate-50 border border-slate-200 rounded-lg p-2"><div class="text-slate-500 text-[11px]">交叉标本</div><div class="font-semibold text-slate-800 mt-0.5 truncate">${order.labs.specimen}</div></div>
+      </div>
+    </div>
+
+    <!-- Deterministic Rule Engine -->
+    <div>
+      <div class="text-[11px] font-bold uppercase tracking-wide text-slate-500 mb-1.5">确定性规则引擎校验结果</div>
+      <div class="space-y-1.5">${rulesHtml}</div>
+    </div>
+
+    <!-- AI Draft Proposal -->
+    <div class="bg-slate-50 rounded-xl border border-slate-200 p-3">
+      <div class="flex items-center justify-between mb-1.5">
+        <span class="text-xs font-bold text-slate-900">AI 调配策略与草案建议</span>
+        <span class="text-[11px] font-mono-code text-teal-700">DRAFT_WRITE</span>
+      </div>
+      <p class="text-xs text-slate-700 leading-relaxed">${order.aiSummary}</p>
+      <div class="mt-2.5 pt-2 border-t border-slate-200/80">
+        <div class="text-[11px] font-semibold text-teal-800">RAG 强制引用溯源：${order.citation.doc}（${order.citation.clause}）</div>
+        <div class="text-[11px] text-slate-600 mt-0.5 italic">“${order.citation.snippet}”</div>
+      </div>
+    </div>
+
+    <!-- Human-in-the-loop Actions -->
+    <div class="pt-1">${actionsHtml}</div>
+  `;
+
+  // Wire dynamic action buttons
+  const btnAdopt = document.getElementById("btn-adopt-draft");
+  if (btnAdopt) {
+    btnAdopt.addEventListener("click", () => {
+      order._adopted = true;
+      renderBISForm(order);
+      addAudit(`${order.traceId} | 技师采纳 AI 草案回填 BIS | 待 CA 签章`);
+      showToast("已将 FEFO 推荐血袋一键回填至左侧原生 BIS 表单，请完成 CA 签章出库");
+      if (order.actionType === "transfer") {
+        state.doctorPushes.unshift({
+          id: "DP-" + Date.now(),
+          tag: "Q2 稀有血型调剂",
+          tagColor: "bg-amber-100 text-amber-800",
+          target: "产科病房 · 王医生",
+          time: "刚刚",
+          title: "AB- 稀有血型已启动血站调剂（单号 " + order.id + "）",
+          body: "本院已预锁 1U AB- 红细胞，并向市血液中心发出 3U 冰冻解冻去甘油红细胞调剂单（预计 45 分钟送达），建议同步准备术中自体血回收。"
+        });
+        updateKPIs();
+        renderPushes();
+      }
+    });
+  }
+
+  const btnChallenge = document.getElementById("btn-send-challenge");
+  if (btnChallenge) {
+    btnChallenge.addEventListener("click", () => {
+      order.status = "challenged";
+      state.doctorPushes.unshift({
+        id: "DP-" + Date.now(),
+        tag: "Q3 合理用血质询",
+        tagColor: "bg-sky-100 text-sky-800",
+        target: `${order.dept} · 申请医生`,
+        time: "刚刚",
+        title: `用血指征复核提示（单号 ${order.id}）`,
+        body: `输血科技师确认发送：患者最新 Hb ${order.labs.hb} 且无活动性出血，依据《临床输血技术规范》附件三暂不符合加急输注指征，已调至常规核验队列，如有特殊指征请补充说明。`
+      });
+      addAudit(`${order.traceId} | 技师审核确认并向医生端推送 Q3 合理用血质询`);
+      showToast("已推送带规范条款的温和质询卡片至医生端 HIS（可切至「医护端推送」查看）");
+      renderAll();
+    });
+  }
+
+  const btnNotifyFix = document.getElementById("btn-notify-fix");
+  if (btnNotifyFix) {
+    btnNotifyFix.addEventListener("click", () => {
+      state.doctorPushes.unshift({
+        id: "DP-" + Date.now(),
+        tag: "422 血型红线告警",
+        tagColor: "bg-red-100 text-red-700",
+        target: `${order.dept} · 申请医生`,
+        time: "刚刚",
+        title: `【紧急拦截】血型申请不合（单号 ${order.id}）`,
+        body: `系统规则引擎拦截：患者为 A 型 RhD+，申请单误选 B 型红细胞。本院 A+ 实时库存充足（24U），请立即修正为 A+ 同型申请单。`
+      });
+      addAudit(`${order.traceId} | 技师确认发送 422 血型修正通知至普外科医生端`);
+      showToast("已向普外科医生端发送血型修正紧急通知", "red");
+      renderAll();
+    });
+  }
+
+  const btnReject = document.getElementById("btn-reject-bc");
+  if (btnReject) {
+    btnReject.addEventListener("click", () => {
+      document.getElementById("badcase-modal").classList.remove("hidden");
+    });
+  }
+}
+
+function renderPushes() {
+  const docEl = document.getElementById("doctor-push-list");
+  docEl.innerHTML = state.doctorPushes.map(p => `
+    <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70">
+      <div class="flex items-center justify-between gap-2 mb-1.5">
+        <span class="text-[11px] font-semibold px-2 py-0.5 rounded ${p.tagColor}">${p.tag}</span>
+        <span class="text-[11px] text-slate-500">${p.target} · ${p.time}</span>
+      </div>
+      <div class="text-xs font-bold text-slate-900">${p.title}</div>
+      <p class="text-xs text-slate-600 mt-1 leading-relaxed">${p.body}</p>
+    </div>
+  `).join("");
+
+  const nurseEl = document.getElementById("nurse-push-list");
+  nurseEl.innerHTML = state.nursePushes.map(p => `
+    <div class="p-3.5 rounded-xl border border-teal-200/80 bg-teal-50/50">
+      <div class="flex items-center justify-between gap-2 mb-1.5">
+        <span class="text-[11px] font-semibold px-2 py-0.5 rounded ${p.tagColor}">${p.tag}</span>
+        <span class="text-[11px] text-slate-500">${p.target} · ${p.time}</span>
+      </div>
+      <div class="text-xs font-bold text-slate-900">${p.title}</div>
+      <p class="text-xs text-slate-700 mt-1 leading-relaxed">${p.body}</p>
+    </div>
+  `).join("");
+}
+
+function renderAll() {
+  const activeOrder = ORDERS.find(o => o.id === state.selectedId) || ORDERS[0];
+  updateKPIs();
+  renderOrderList();
+  renderBISForm(activeOrder);
+  renderCopilot(activeOrder);
+  renderPushes();
+  renderAuditLogs();
+}
+
+// Tab switching
+function switchTab(tab) {
+  state.activeTab = tab;
+  ["workbench", "board", "push"].forEach(t => {
+    document.getElementById(`view-${t}`).classList.toggle("hidden", t !== tab);
+    const btn = document.getElementById(`tab-${t}`);
+    if (t === tab) {
+      btn.className = "nav-tab px-3 py-1.5 rounded-md font-medium transition bg-white text-slate-900 relative";
+    } else {
+      btn.className = "nav-tab px-3 py-1.5 rounded-md font-medium transition text-slate-300 hover:text-white relative";
+    }
+  });
+}
+
+document.getElementById("tab-workbench").addEventListener("click", () => switchTab("workbench"));
+document.getElementById("tab-board").addEventListener("click", () => switchTab("board"));
+document.getElementById("tab-push").addEventListener("click", () => switchTab("push"));
+
+// Quadrant filters
+document.querySelectorAll(".filter-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    state.filter = btn.dataset.filter;
+    document.querySelectorAll(".filter-btn").forEach(b => {
+      b.className = b.dataset.filter === state.filter
+        ? "filter-btn px-2.5 py-1 rounded-md text-xs font-medium bg-slate-900 text-white"
+        : "filter-btn px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200";
+    });
+    renderOrderList();
+  });
+});
+
+// Degraded fallback toggle
+function setDegraded(flag) {
+  state.degraded = flag;
+  const banner = document.getElementById("degraded-banner");
+  const btn = document.getElementById("btn-toggle-fallback");
+  const dot = document.getElementById("status-dot");
+  const lbl = document.getElementById("status-label");
+  if (flag) {
+    banner.classList.remove("hidden");
+    btn.className = "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-red-400/50 bg-red-500/20 text-red-200 hover:bg-red-500/30 transition";
+    dot.className = "w-2 h-2 rounded-full bg-red-400";
+    lbl.textContent = "已熔断降级";
+    addAudit("SYSTEM_FALLBACK | 触发 2.5s 超时熔断，切回本地冷备快照与原生 BIS 人工模式");
+    showToast("已模拟 AI 服务熔断降级：右侧灰化，左侧原生 BIS 仍可照常发血！", "red");
+  } else {
+    banner.classList.add("hidden");
+    btn.className = "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 transition";
+    dot.className = "w-2 h-2 rounded-full bg-emerald-400";
+    lbl.textContent = "AI 正常在线";
+    addAudit("SYSTEM_RECOVER | AI 副驾驶服务恢复正常在线");
+    showToast("BloodOps AI 副驾驶已恢复在线");
+  }
+  renderAll();
+}
+
+document.getElementById("btn-toggle-fallback").addEventListener("click", () => setDegraded(!state.degraded));
+document.getElementById("btn-restore-ai").addEventListener("click", () => setDegraded(false));
+
+// CA Sign & Official Issue
+document.getElementById("btn-ca-issue").addEventListener("click", () => {
+  const order = ORDERS.find(o => o.id === state.selectedId);
+  const bags = document.getElementById("form-bags-input").value.trim();
+  if (!bags) {
+    showToast("请先点击右侧「一键采纳回填 BIS」或在输入框录入血袋条码", "amber");
+    return;
+  }
+  order.status = "issued";
+  state.issuedCount += 1;
+  state.nursePushes.unshift({
+    id: "NP-" + Date.now(),
+    tag: "发血就绪 · 30分钟倒计时",
+    tagColor: "bg-emerald-100 text-emerald-800",
+    target: `${order.dept}责任护士 PDA`,
+    time: "刚刚",
+    title: `血袋已 CA 签章出库（单号 ${order.id}）`,
+    body: `已发血袋：${bags}。请立即携取血箱取血，出库后 30 分钟内启动输注，单袋 4 小时内输完。`
+  });
+  addAudit(`${order.traceId} | 技师 CA 数字签章正式出库 | 血袋：${bags} | 已推送护士 PDA`);
+  showToast(`单号 ${order.id} 已完成 CA 签章正式出库，并自动推送取血提醒至护士 PDA！`);
+  renderAll();
+});
+
+// Bad Case Modal
+function closeBcModal() {
+  document.getElementById("badcase-modal").classList.add("hidden");
+}
+document.getElementById("btn-close-modal").addEventListener("click", closeBcModal);
+document.getElementById("btn-cancel-bc").addEventListener("click", closeBcModal);
+document.getElementById("btn-confirm-bc").addEventListener("click", () => {
+  const order = ORDERS.find(o => o.id === state.selectedId);
+  const reason = document.getElementById("bc-reason-select").value;
+  order.status = "rejected";
+  state.badCaseCount += 1;
+  addAudit(`${order.traceId} | 技师驳回 AI 草案 | 根因：${reason} | 已脱敏入 Bad Case 池`);
+  closeBcModal();
+  showToast(`已记录 Bad Case（${reason}），脱敏样本已自动入回归评测池`, "amber");
+  renderAll();
+});
+
+// Q4 Quick Ask handler
+function handleQuickAsk(q) {
+  const box = document.getElementById("copilot-chat-reply");
+  const text = q.trim();
+  if (!text) return;
+  let answer = "";
+  if (text.includes("近效期") || text.includes("7天") || text.includes("7 天")) {
+    answer = "<strong>BIS 实时盘点（≤7 天近效期红细胞）：</strong>共 3 袋（6U）—— O+ 2 袋（202612010088 余 5 天、202612020114 余 6 天），B+ 1 袋（202612030059 余 6 天）。已全部纳入 FEFO 优先队列。<br><span class='text-teal-700 font-mono-code'>[工具: query_blood_inventory(expiry_within_days=7)]</span>";
+  } else if (text.includes("1600") || text.includes("审批")) {
+    answer = "<strong>院内分级审批阈值：</strong>同一患者一天申请备血或一次性用血量达到或超过 <strong>1600ml（即 8U 红细胞）</strong> 时，须经科主任核准签字后报医务处批准（急救用血除外，事后 24h 内补办）。<br><span class='text-teal-700 font-mono-code'>[来源: 《医疗机构临床用血管理办法》第 20 条 · active]</span>";
+  } else if (text.includes("72") || text.includes("预测") || text.includes("缺口")) {
+    answer = "<strong>未来 72 小时缺口预测（blood-ts-v2.1）：</strong>O+ 悬浮红细胞当前 14U、预计消耗 22U（缺口 18U 含安全线），建议向血站申领 20U；AB- 仅余 1U，明日产科需 4U，已自动起草调剂单。<br><span class='text-teal-700 font-mono-code'>[工具: forecast_blood_demand(horizon_hours=72)]</span>";
+  } else {
+    answer = "<strong>RAG 边界拒答校验：</strong>当前知识库与 BIS 实时接口未检索到与「" + text.replace(/</g, "&lt;") + "」高置信度匹配的有效条款（Rerank 分 &lt; 0.55）。为严守临床安全红线，系统拒绝推测作答，请查阅院内 SOP 库或联系输血科值班内线。";
+  }
+  box.innerHTML = answer;
+  box.classList.remove("hidden");
+  addAudit(`Q4_AUTO_QA | 轻量问答：${text.slice(0, 20)} | 已自动留痕`);
+}
+
+document.querySelectorAll(".quick-q").forEach(btn => {
+  btn.addEventListener("click", () => handleQuickAsk(btn.dataset.q));
+});
+document.getElementById("btn-copilot-send").addEventListener("click", () => {
+  const inp = document.getElementById("copilot-chat-input");
+  handleQuickAsk(inp.value);
+  inp.value = "";
+});
+document.getElementById("copilot-chat-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    const inp = document.getElementById("copilot-chat-input");
+    handleQuickAsk(inp.value);
+    inp.value = "";
+  }
+});
+
+// Init
+window.addEventListener("DOMContentLoaded", () => {
+  renderAll();
+  if (window.lucide) {
+    lucide.createIcons();
+  }
+});
+</script>
+</body>
+</html>
